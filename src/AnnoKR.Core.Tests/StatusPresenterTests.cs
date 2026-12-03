@@ -112,6 +112,23 @@ namespace AnnoKR.Core.Tests
         }
 
         [TestMethod]
+        public void Present_InterruptedNewer_RecoverOnly()
+        {
+            var v = StatusPresenter.Present(Ready(2), Dir, St(InstallState.Interrupted, 3));
+            Assert.AreEqual(GameAction.Recover, v.Primary);
+            Assert.IsNull(v.Secondary);
+            Assert.IsFalse(v.HintSub.Contains("처음부터"));
+        }
+
+        [TestMethod]
+        public void Present_Unsupported_1404UsesOriginalEditionHint()
+        {
+            var c = new Candidate { Dir = Dir, Unsupported = "x" };
+            Assert.AreEqual("이 폴더는 1404 원판입니다. 한글패치는 History Edition에서만 동작합니다.",
+                StatusPresenter.Present(Ready(2), c, null).Hint);
+        }
+
+        [TestMethod]
         public void Present_Abnormal_NoInstall()
         {
             var st = St(InstallState.Abnormal);
@@ -129,7 +146,7 @@ namespace AnnoKR.Core.Tests
         {
             var st = St(InstallState.Abnormal);
             st.HasOurLeftovers = true;
-            st.Problems.Add("version.dll");
+            st.Problems.Add("한글패치 파일(version.dll)이 설치 기록 없이 남아 있음");
             var v = StatusPresenter.Present(Ready(2), Dir, st);
             Assert.AreEqual("한글패치 파일이 설치 기록 없이 남아 있습니다.", v.Hint);
             Assert.AreEqual(GameAction.CleanLeftovers, v.Primary);

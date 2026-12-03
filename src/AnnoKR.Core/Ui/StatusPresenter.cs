@@ -77,7 +77,9 @@ namespace AnnoKR.Core.Ui
                 {
                     Dot = Dot.Problem,
                     StateText = candidate.Unsupported,
-                    Hint = "이 폴더는 한글패치를 지원하는 판본이 아닙니다. 지원하는 판본이 설치된 폴더를 골라 주세요.",
+                    Hint = m.Id == "anno1404"
+                        ? "이 폴더는 1404 원판입니다. 한글패치는 History Edition에서만 동작합니다."
+                        : "이 폴더는 한글패치를 지원하는 판본이 아닙니다. 지원하는 판본이 설치된 폴더를 골라 주세요.",
                     Primary = GameAction.PickFolder,
                 };
             return Present(m, candidate == null ? null : candidate.Dir, st);
@@ -126,14 +128,16 @@ namespace AnnoKR.Core.Ui
                         Secondary = GameAction.Uninstall,
                     };
                 case InstallState.Interrupted:
+                    var canReinstall = (st.InstalledVersion ?? 0) <= m.DataVersion;
                     return new GameView
                     {
                         Dot = Dot.Problem,
                         StateText = "설치가 중간에 멈춤",
                         Hint = "지난 설치가 끝나지 않았습니다.",
-                        HintSub = "원본은 _annokr_backup에 안전하게 있습니다. 복구하면 원래 게임 파일로 되돌리고, 다시 설치하면 처음부터 다시 합니다.",
+                        HintSub = "원본은 _annokr_backup에 안전하게 있습니다. 복구하면 원래 게임 파일로 되돌립니다."
+                            + (canReinstall ? " 다시 설치하면 처음부터 다시 합니다." : " 더 새 패처로 시작한 설치라 이 패처로는 다시 설치할 수 없습니다."),
                         Primary = GameAction.Recover,
-                        Secondary = GameAction.Reinstall,
+                        Secondary = canReinstall ? GameAction.Reinstall : (GameAction?)null,
                     };
                 case InstallState.NewerInstalled:
                     return new GameView
