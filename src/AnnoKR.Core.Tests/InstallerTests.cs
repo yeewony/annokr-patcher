@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using AnnoKR.Core.Games;
 using AnnoKR.Core.Games.Anno1404;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -308,6 +309,48 @@ namespace AnnoKR.Core.Tests
             Assert.IsTrue(File.Exists(Path.Combine(outDir, "report.txt")));
             Assert.IsTrue(File.Exists(Path.Combine(outDir, "ahe", "file.db")));
             StringAssert.Contains(r.Report, "패치 흔적 없음");
+        }
+
+        /// <summary>1404 module whose ProxyDll is a new object (same path) on every access.</summary>
+        class FreshProxyModule : IGameModule
+        {
+            readonly Anno1404Module m = new Anno1404Module(PatchBuilderTests.MiniPayload());
+            public string Id => m.Id;
+            public string Title => m.Title;
+            public string EditionLabel => m.EditionLabel;
+            public bool Ready => m.Ready;
+            public string RequiredExe => m.RequiredExe;
+            public int? SteamAppId => m.SteamAppId;
+            public int? UbisoftInstallId => m.UbisoftInstallId;
+            public string[] ProcessNames => m.ProcessNames;
+            public string[] TargetFiles => m.TargetFiles;
+            public bool IsValidGameDir(string dir) => m.IsValidGameDir(dir);
+            public string GameVersion(string dir) => m.GameVersion(dir);
+            public int DataVersion => m.DataVersion;
+            public IReadOnlyList<AddedFile> AddedFiles => m.AddedFiles;
+            public AddedFile ProxyDll => new AddedFile { RelPath = m.ProxyDll.RelPath, Bytes = m.ProxyDll.Bytes };
+            public bool IsOurProxyDll(string path) => m.IsOurProxyDll(path);
+            public IEnumerable<string> Byproducts(string root) => m.Byproducts(root);
+            public IReadOnlyList<KnownEdition> KnownEditions => m.KnownEditions;
+            public BuildStats Build(string inputRoot, string outputRoot, IProgress<string> progress) => m.Build(inputRoot, outputRoot, progress);
+            public void Verify(string outputRoot) => m.Verify(outputRoot);
+            public List<string> FindTraces(string root, ICollection<string> only = null) => m.FindTraces(root, only);
+            public string UnsupportedEdition(string dir) => m.UnsupportedEdition(dir);
+        }
+
+        [TestMethod]
+        public void ProxyDll_MatchedByPath_ForeignDllRestoredOnUninstall()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var foreign = Encoding.ASCII.GetBytes("FOREIGN-DLL");
+            File.WriteAllBytes(Path.Combine(game, "version.dll"), foreign);
+            var orig = Snapshot(game);
+            var inst = new Installer(game, new FreshProxyModule(), () => false);
+            inst.Install(null, true);
+            CollectionAssert.AreEqual(new byte[] { 0x4D, 0x5A, 1 }, File.ReadAllBytes(Path.Combine(game, "version.dll")));
+            inst.Uninstall(null);
+            CollectionAssert.AreEqual(foreign, File.ReadAllBytes(Path.Combine(game, "version.dll")));
+            AssertSame(orig, Snapshot(game));
         }
     }
 }

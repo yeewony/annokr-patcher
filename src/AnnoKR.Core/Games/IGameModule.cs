@@ -30,7 +30,8 @@ namespace AnnoKR.Core.Games
         /// <summary>0 when not Ready.</summary>
         int DataVersion { get; }
         IReadOnlyList<AddedFile> AddedFiles { get; }
-        /// <summary>The added file whose name other mods may also use (1404: version.dll), or null.</summary>
+        /// <summary>The added file whose name other mods may also use (1404: version.dll), or null.
+        /// Its RelPath must be one of AddedFiles; the installer matches them by path, not by object.</summary>
         AddedFile ProxyDll { get; }
         bool IsOurProxyDll(string path);
         /// <summary>Full paths of files our added files create at run time, deleted on uninstall.</summary>

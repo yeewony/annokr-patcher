@@ -78,7 +78,8 @@ namespace AnnoKR.Core
         string[] Targets => module.TargetFiles;
         /// <summary>Backup of another mod's DLL that had the proxy DLL's name.</summary>
         string ForeignDllBackupPath => Path.Combine(BackupDir, module.ProxyDll.RelPath + ".foreign");
-        IEnumerable<AddedFile> NonProxyAdded => module.AddedFiles.Where(a => a != module.ProxyDll);
+        IEnumerable<AddedFile> NonProxyAdded =>
+            module.AddedFiles.Where(a => !string.Equals(a.RelPath, module.ProxyDll?.RelPath, StringComparison.OrdinalIgnoreCase));
         bool IsOurProxyDll() => module.ProxyDll != null && module.IsOurProxyDll(P(module.ProxyDll.RelPath));
 
         public static string Sha256(string path)
@@ -199,6 +200,7 @@ namespace AnnoKR.Core
                 if (foreign)
                 {
                     var fb = ForeignDllBackupPath;
+                    Directory.CreateDirectory(Path.GetDirectoryName(fb));
                     if (File.Exists(fb)) Unprotect(fb);
                     File.Copy(dll, fb, true);
                     m.ForeignVersionDllBackedUp = true;
