@@ -115,6 +115,82 @@ namespace AnnoKR.Core.Tests
             foreach (var k in origSha.Keys) Assert.AreEqual(origSha[k], now[k], k);
         }
 
+        static Dictionary<string, byte[]> SnapshotAll(string root) =>
+            Directory.GetFiles(root, "*", SearchOption.AllDirectories).ToDictionary(f => f.Substring(root.Length + 1), File.ReadAllBytes);
+
+        static void AssertSame(Dictionary<string, byte[]> a, Dictionary<string, byte[]> b)
+        {
+            CollectionAssert.AreEquivalent(a.Keys.ToList(), b.Keys.ToList());
+            foreach (var k in a.Keys) CollectionAssert.AreEqual(a[k], b[k], k);
+        }
+
+        static void EditManifest(string game, Action<Manifest> edit)
+        {
+            var m = Manifest.Load(ManifestPath(game));
+            edit(m);
+            m.Save(ManifestPath(game));
+        }
+
+        [TestMethod]
+        public void Uninstall_NewerInstall_RestoresManifestOnlyTargets_AndDeletesItsAddedFiles()
+        {
+            var game = InstallWithLegacyManifest("v2.json", 2, Version3);
+            var orig = Encoding.ASCII.GetBytes("ORIGINAL NEW TARGET");
+            var patched = Encoding.ASCII.GetBytes("PATCHED BY V3");
+            // What a future v3 patcher would have done: one more target file and more added files.
+            var rel = @"extra\new.rda";
+            Directory.CreateDirectory(Path.Combine(game, "extra"));
+            Directory.CreateDirectory(Path.Combine(game, Installer.BackupDirName, "extra"));
+            File.WriteAllBytes(Path.Combine(game, Installer.BackupDirName, rel), orig);
+            File.WriteAllBytes(Path.Combine(game, rel), patched);
+            Directory.CreateDirectory(Path.Combine(game, "v3_added"));
+            File.WriteAllBytes(Path.Combine(game, "v3_added", "a.bin"), new byte[] { 1 });
+            File.WriteAllBytes(Path.Combine(game, "korean_fonts", "v3.ttf"), new byte[] { 2 });
+            EditManifest(game, m =>
+            {
+                m.OriginalSha256[rel] = Installer.Sha256(Path.Combine(game, Installer.BackupDirName, rel));
+                m.OutputSha256[rel] = Installer.Sha256(Path.Combine(game, rel));
+                m.AddedFiles.Add(@"v3_added\a.bin");
+                m.AddedFiles.Add(@"korean_fonts\v3.ttf");
+            });
+            var origGame = PatchBuilderTests.CopyMiniGame();
+            Make(game, 2).Uninstall(null);
+            var now = SnapshotAll(game);
+            CollectionAssert.AreEqual(orig, now[rel]);
+            var want = SnapshotAll(origGame);
+            want[rel] = orig;
+            AssertSame(want, now);
+            Assert.IsFalse(Directory.Exists(Path.Combine(game, "v3_added")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(game, "korean_fonts")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(game, Installer.BackupDirName)));
+        }
+
+        [TestMethod]
+        public void Uninstall_Refuses_ManifestPathOutsideGame()
+        {
+            var game = InstallWithLegacyManifest("v2.json", 2);
+            var outside = Path.Combine(Path.GetDirectoryName(game), "x");
+            File.WriteAllBytes(outside, new byte[] { 7 });
+            EditManifest(game, m => m.AddedFiles.Add(@"..\x"));
+            var before = SnapshotAll(game);
+            Assert.ThrowsException<InvalidDataException>(() => Make(game, 2).Uninstall(null));
+            AssertSame(before, SnapshotAll(game));
+            CollectionAssert.AreEqual(new byte[] { 7 }, File.ReadAllBytes(outside));
+        }
+
+        [TestMethod]
+        public void Install_Refuses_WhenNewerInstallInterrupted()
+        {
+            var game = InstallWithLegacyManifest("v2.json", 2, Version3);
+            EditManifest(game, m => m.InProgress = true);
+            var inst = Make(game, 2);
+            Assert.AreEqual(InstallState.Interrupted, inst.Detect().State);
+            var before = SnapshotAll(game);
+            var ex = Assert.ThrowsException<InvalidOperationException>(() => inst.Install(null, false));
+            Assert.AreEqual("이 패처보다 새 한글패치(v3)가 설치되어 있습니다. 사이트에서 최신 패처를 받으세요.", ex.Message);
+            AssertSame(before, SnapshotAll(game));
+        }
+
         [TestMethod]
         public void Detect_ManifestOfOtherGame_IsOtherGame()
         {

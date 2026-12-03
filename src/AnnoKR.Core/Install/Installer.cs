@@ -184,7 +184,8 @@ namespace AnnoKR.Core
             var st = Detect();
             if (st.State == InstallState.Abnormal) throw new NotOriginalException(st.Problems);
             if (st.State == InstallState.OtherGame) throw new InvalidOperationException(OtherGameMessage);
-            if (st.State == InstallState.NewerInstalled)
+            // A newer install, finished or interrupted, must not be rebuilt with older data. [복구] (Uninstall) stays allowed.
+            if (st.State == InstallState.NewerInstalled || (st.State == InstallState.Interrupted && st.InstalledVersion > module.DataVersion))
                 throw new InvalidOperationException("이 패처보다 새 한글패치(v" + st.InstalledVersion + ")가 설치되어 있습니다. 사이트에서 최신 패처를 받으세요.");
 
             bool fresh = st.State == InstallState.NotInstalled;
@@ -319,21 +320,28 @@ namespace AnnoKR.Core
         }
 
         /// <summary>Restore originals and remove our files. Also the recovery path after an interrupted install.
-        /// A file the game replaced since install (hash differs from our output, no patch traces) is left as is.</summary>
+        /// A file the game replaced since install (hash differs from our output, no patch traces) is left as is.
+        /// Works from the manifest as well as this module, so an install by a newer patcher (more targets or added
+        /// files) is undone completely before the backups are deleted.</summary>
         public void Uninstall(IProgress<string> progress)
         {
             if (isGameRunning()) throw new GameRunningException();
             if (!File.Exists(ManifestPath)) throw new InvalidOperationException("한글패치가 설치되어 있지 않습니다.");
             var m = Manifest.Load(ManifestPath);
             if (m.GameOrDefault != module.Id) throw new InvalidOperationException(OtherGameMessage);
+            var bad = m.OriginalSha256.Keys.Concat(m.OutputSha256.Keys).Concat(m.AddedFiles).FirstOrDefault(r => !IsInsideRoot(r));
+            if (bad != null) throw new InvalidDataException("설치 기록이 손상되었습니다(게임 폴더 밖의 경로: " + bad + ").");
+            var targets = Targets.Concat(m.OriginalSha256.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            string Original(string rel) => m.OriginalSha256.TryGetValue(rel, out var h) ? h
+                : m.OriginalSha256.FirstOrDefault(kv => string.Equals(kv.Key, rel, StringComparison.OrdinalIgnoreCase)).Value;
             progress?.Report("백업 확인");
-            foreach (var rel in Targets)
-                if (!File.Exists(Path.Combine(BackupDir, rel)) || Sha256(Path.Combine(BackupDir, rel)) != m.OriginalSha256[rel])
+            foreach (var rel in targets)
+                if (!File.Exists(Path.Combine(BackupDir, rel)) || Original(rel) == null || Sha256(Path.Combine(BackupDir, rel)) != Original(rel))
                     throw new InvalidDataException("백업 파일이 손상되었습니다: " + rel + ". 게임 파일 검사로 원본을 복구하세요.");
             var keep = new HashSet<string>();
             if (!m.InProgress)
             {
-                var changed = Targets.Where(r => File.Exists(P(r)) && (!m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h)).ToList();
+                var changed = targets.Where(r => File.Exists(P(r)) && (!m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h)).ToList();
                 if (changed.Count > 0)
                 {
                     var traces = module.FindTraces(root, changed);
@@ -341,8 +349,8 @@ namespace AnnoKR.Core
                 }
             }
             progress?.Report("원본 복원");
-            var failed = Targets.Where(r => !keep.Contains(r))
-                                .Where(r => !RestoreChecked(Path.Combine(BackupDir, r), P(r), m.OriginalSha256[r])).ToList();
+            var failed = targets.Where(r => !keep.Contains(r))
+                                .Where(r => !RestoreChecked(Path.Combine(BackupDir, r), P(r), Original(r))).ToList();
             if (failed.Count > 0)
                 throw new IOException("원본으로 되돌리지 못한 파일: " + string.Join(", ", failed) + ". 게임을 종료하고 다시 시도하세요(백업은 그대로 있습니다).");
             progress?.Report("추가 파일 삭제");
@@ -356,8 +364,26 @@ namespace AnnoKR.Core
                 else if (IsOurProxyDll()) { Unprotect(dll); File.Delete(dll); }
             }
             DeleteAddedFiles();
+            // Files a newer patcher added that this module does not know (the proxy DLL was handled above).
+            var known = module.AddedFiles.Select(a => a.RelPath).Concat(module.ProxyDll != null ? new[] { module.ProxyDll.RelPath } : new string[0]);
+            var extra = m.AddedFiles.Where(r => !known.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
+            foreach (var r in extra) TryDelete(P(r));
+            foreach (var d in extra.Select(Path.GetDirectoryName).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(d => d.Length))
+                TryDeleteEmptyDir(P(d));
             TryDeleteDir(Path.Combine(root, TempDirName));
             DeleteDir(BackupDir);
+        }
+
+        /// <summary>A manifest path must be a plain relative path under the game folder.</summary>
+        bool IsInsideRoot(string rel)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(rel) || Path.IsPathRooted(rel) || rel.Split('\\', '/').Any(s => s == "..")) return false;
+                var full = Path.GetFullPath(Path.Combine(root, rel));
+                return full.StartsWith(Path.GetFullPath(root).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception) { return false; }
         }
 
         public DryRunResult DryRun(string outDir, IProgress<string> progress)
