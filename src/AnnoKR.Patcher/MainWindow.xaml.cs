@@ -203,10 +203,11 @@ namespace AnnoKR.Patcher
             Resources["TintShade"] = shade;
         }
 
-        /// <summary>Edition label in spaced capitals (WPF has no letter-spacing, so one TextBlock per character).</summary>
+        /// <summary>Edition label in spaced capitals (WPF has no letter-spacing, so one TextBlock per character; UI Automation sees the whole label).</summary>
         void SetEdition(string label)
         {
             Edition.Children.Clear();
+            System.Windows.Automation.AutomationProperties.SetName(Edition, label ?? "");
             Edition.Visibility = string.IsNullOrEmpty(label) ? Visibility.Collapsed : Visibility.Visible;
             foreach (var ch in label ?? "")
                 Edition.Children.Add(new TextBlock

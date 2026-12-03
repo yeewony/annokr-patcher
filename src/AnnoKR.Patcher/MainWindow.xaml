@@ -68,7 +68,7 @@
                     </Rectangle>
 
                     <StackPanel Margin="40,34,0,0" Width="480" HorizontalAlignment="Left">
-                        <StackPanel x:Name="Edition" Orientation="Horizontal" />
+                        <local:TextPanel x:Name="Edition" Orientation="Horizontal" />
                         <Image x:Name="Logo" Height="110" Margin="-8,6,0,2" MaxWidth="340" HorizontalAlignment="Left" Stretch="Uniform"
                                RenderOptions.BitmapScalingMode="HighQuality" />
 
