@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "installedUtc": "2026-12-02T09:12:31.5480310Z",
+  "originalSha256": {
+    "maindata\\eng0.rda": "a11f49fb79f445d5d63c209689803a279a573e87b47fe19529684628e241e46d",
+    "addon\\eng0.rda": "f48a6dd4dd53fa011f0db0f7c9e37e94383c0bd0d7bb59ec40698a534f157d32",
+    "ahe\\a4he0.rda": "c9c1b2159a90a1acabfa54fb3c09c3cbc144fdc6ebfd56a7c80cfbe6aa34e656",
+    "ahe\\file.db": "0f0942653201267360d191805775914a0b632117ed45c9f180d4560727c30355"
+  },
+  "outputSha256": {
+    "maindata\\eng0.rda": "141115b33d8ae8c933879753a4cdc16cc357fb6d7258a2d9abdc2e1008db106f",
+    "addon\\eng0.rda": "89debc0b204daa9040ff3a67f3c218eed1d27d2b67ba87d364d7c5bfecd86798",
+    "ahe\\a4he0.rda": "e559605aff28bbe504ba7ac524cf879586a8cfbd1ab1176c526b8186fd92b105",
+    "ahe\\file.db": "330932e9cf74719f950f4128652deca127101c807a8418b2d78105cf24a1812f"
+  },
+  "addedFiles": [
+    "version.dll",
+    "korean_fonts\\GowunDodum-Regular.ttf",
+    "korean_fonts\\GowunDodum-OFL.txt"
+  ],
+  "foreignVersionDllBackedUp": false,
+  "inProgress": false
+}

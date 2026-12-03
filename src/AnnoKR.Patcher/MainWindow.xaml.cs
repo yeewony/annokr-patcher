@@ -148,6 +148,16 @@ namespace AnnoKR.Patcher
                     Notice("지난 설치가 끝나지 않았습니다.",
                            "원본은 _annokr_backup에 안전하게 있습니다. [복구]를 누르면 원래 게임 파일로 되돌리고, [다시 설치]를 누르면 설치를 처음부터 다시 합니다.");
                     break;
+                case InstallState.NewerInstalled:
+                    SetState("새 한글패치 설치됨 (v" + st.InstalledVersion + ")", "#D9A441");
+                    InstallButton.IsEnabled = false; UninstallButton.IsEnabled = true;
+                    Notice("이 패처보다 새 한글패치가 설치되어 있습니다.", "사이트에서 최신 패처를 받으세요. [제거]는 이 패처로도 할 수 있습니다.");
+                    break;
+                case InstallState.OtherGame:
+                    SetState("다른 게임의 설치 기록", "#E0604A");
+                    InstallButton.IsEnabled = UninstallButton.IsEnabled = false;
+                    Notice("이 폴더에 다른 게임의 한글패치 설치 기록이 있습니다.", string.Join("\n", st.Problems));
+                    break;
                 default:
                     SetState("원본이 아님", "#E0604A");
                     InstallButton.IsEnabled = false;

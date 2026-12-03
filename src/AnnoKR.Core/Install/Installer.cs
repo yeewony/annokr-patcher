@@ -7,7 +7,14 @@ using AnnoKR.Core.Games;
 
 namespace AnnoKR.Core
 {
-    public enum InstallState { NotInstalled, Installed, UpdateDetected, Abnormal, Interrupted }
+    public enum InstallState
+    {
+        NotInstalled, Installed, UpdateDetected, Abnormal, Interrupted,
+        /// <summary>A newer data version than this patcher carries is installed. Only uninstall is allowed.</summary>
+        NewerInstalled,
+        /// <summary>The install record belongs to another game. Nothing is allowed.</summary>
+        OtherGame,
+    }
 
     public class Status
     {
@@ -58,6 +65,9 @@ namespace AnnoKR.Core
         readonly IGameModule module;
         readonly Func<bool> isGameRunning;
 
+        /// <summary>Patcher build number, written to the manifest's patcher field on install (0 = development build).</summary>
+        public int PatcherVersion { get; }
+
         /// <summary>Test hook: called with the relative path just before each target file is replaced.</summary>
         internal Action<string> BeforeReplaceHook = null;
         /// <summary>Test hook: called just before the post-install check.</summary>
@@ -65,12 +75,15 @@ namespace AnnoKR.Core
 
         public const string StepVerify = "설치 확인";
 
-        public Installer(string gameRoot, IGameModule module, Func<bool> isGameRunning)
+        public Installer(string gameRoot, IGameModule module, Func<bool> isGameRunning, int patcherVersion = 0)
         {
             root = gameRoot;
             this.module = module;
             this.isGameRunning = isGameRunning;
+            PatcherVersion = patcherVersion;
         }
+
+        const string OtherGameMessage = "다른 게임의 설치 기록입니다.";
 
         string BackupDir => Path.Combine(root, BackupDirName);
         string ManifestPath => Path.Combine(BackupDir, "manifest.json");
@@ -96,10 +109,21 @@ namespace AnnoKR.Core
             {
                 var m = Manifest.Load(ManifestPath);
                 st.InstalledVersion = m.Version;
+                if (m.GameOrDefault != module.Id)
+                {
+                    st.State = InstallState.OtherGame;
+                    st.Problems.Add(OtherGameMessage + " (" + m.GameOrDefault + ")");
+                    return st;
+                }
                 if (m.InProgress)
                 {
                     st.State = InstallState.Interrupted;
                     st.Problems.Add("설치가 중간에 멈췄습니다. [복구]로 원본을 되돌릴 수 있습니다.");
+                    return st;
+                }
+                if (m.Version > module.DataVersion)
+                {
+                    st.State = InstallState.NewerInstalled;
                     return st;
                 }
                 st.Problems = Targets.Where(r => !File.Exists(P(r)) || !m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h).ToList();
@@ -159,6 +183,9 @@ namespace AnnoKR.Core
             if (isGameRunning()) throw new GameRunningException();
             var st = Detect();
             if (st.State == InstallState.Abnormal) throw new NotOriginalException(st.Problems);
+            if (st.State == InstallState.OtherGame) throw new InvalidOperationException(OtherGameMessage);
+            if (st.State == InstallState.NewerInstalled)
+                throw new InvalidOperationException("이 패처보다 새 한글패치(v" + st.InstalledVersion + ")가 설치되어 있습니다. 사이트에서 최신 패처를 받으세요.");
 
             bool fresh = st.State == InstallState.NotInstalled;
             Manifest old = fresh ? null : Manifest.Load(ManifestPath);
@@ -214,6 +241,8 @@ namespace AnnoKR.Core
                 progress?.Report("게임 파일 교체");
                 m.InProgress = true;
                 m.Version = module.DataVersion;
+                m.Game = module.Id;
+                m.Patcher = PatcherVersion;
                 m.Save(ManifestPath);
                 foreach (var rel in Targets)
                 {
@@ -296,6 +325,7 @@ namespace AnnoKR.Core
             if (isGameRunning()) throw new GameRunningException();
             if (!File.Exists(ManifestPath)) throw new InvalidOperationException("한글패치가 설치되어 있지 않습니다.");
             var m = Manifest.Load(ManifestPath);
+            if (m.GameOrDefault != module.Id) throw new InvalidOperationException(OtherGameMessage);
             progress?.Report("백업 확인");
             foreach (var rel in Targets)
                 if (!File.Exists(Path.Combine(BackupDir, rel)) || Sha256(Path.Combine(BackupDir, rel)) != m.OriginalSha256[rel])

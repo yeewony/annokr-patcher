@@ -18,6 +18,12 @@ namespace AnnoKR.Core
         [DataMember(Name = "foreignVersionDllBackedUp", Order = 6)] public bool ForeignVersionDllBackedUp;
         /// <summary>True from just before the first game file is replaced until the install finishes.</summary>
         [DataMember(Name = "inProgress", Order = 7)] public bool InProgress;
+        /// <summary>Game ID (anno1404, anno2070, anno2205). Absent in v1/v2 installer manifests, which were all Anno 1404.</summary>
+        [DataMember(Name = "game", Order = 8, EmitDefaultValue = false)] public string Game;
+        /// <summary>Patcher build that wrote this manifest (absent in v1/v2 installer manifests).</summary>
+        [DataMember(Name = "patcher", Order = 9, EmitDefaultValue = false)] public int? Patcher;
+
+        public string GameOrDefault => Game ?? "anno1404";
 
         public void Save(string path)
         {
