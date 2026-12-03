@@ -34,62 +34,109 @@ namespace AnnoKR.Core.Locate
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var raw in Raw(m, env))
             {
-                var dir = Normalize(raw.Item1);
-                if (dir == null || !seen.Add(dir)) continue;
-                string unsupported = null;
-                if (!m.IsValidGameDir(dir))
+                try
                 {
-                    try { unsupported = m.UnsupportedEdition(dir); } catch (Exception) { }
-                    if (unsupported == null) continue;
+                    var dir = Normalize(raw.Item1);
+                    if (dir == null || !seen.Add(dir)) continue;
+                    string unsupported = null;
+                    if (!m.IsValidGameDir(dir))
+                    {
+                        unsupported = m.UnsupportedEdition(dir);
+                        if (unsupported == null) continue;
+                    }
+                    result.Add(new Candidate { Dir = dir, Source = raw.Item2, Unsupported = unsupported });
                 }
-                result.Add(new Candidate { Dir = dir, Source = raw.Item2, Unsupported = unsupported });
+                catch (Exception) { }   // a bad entry drops only itself
             }
             return result;
         }
 
-        static IEnumerable<Tuple<string, string>> Raw(IGameModule m, ILocatorEnv env)
+        /// <summary>Runs one candidate source; whatever it yields before a failure is kept, a failure drops only the rest of that source.</summary>
+        static void Guard(List<Tuple<string, string>> into, Func<IEnumerable<Tuple<string, string>>> source)
+        {
+            try { foreach (var t in source()) into.Add(t); }
+            catch (Exception) { }
+        }
+
+        /// <summary>Joins paths; null when a part has characters Path.Combine rejects.</summary>
+        static string SafeCombine(params string[] parts)
+        {
+            try { return Path.Combine(parts); }
+            catch (Exception) { return null; }
+        }
+
+        static List<Tuple<string, string>> Raw(IGameModule m, ILocatorEnv env)
+        {
+            var all = new List<Tuple<string, string>>();
+            Guard(all, () => Remembered(m, env));
+            Guard(all, () => Ubisoft(m, env));
+            Guard(all, () => UbisoftGamesFolders(env));
+            Guard(all, () => SteamManifests(m, env));
+            Guard(all, () => SteamCommon(env));
+            Guard(all, () => UninstallList(env));
+            return all;
+        }
+
+        static IEnumerable<Tuple<string, string>> Remembered(IGameModule m, ILocatorEnv env)
         {
             var settings = PatcherSettings.Load(env);
             if (settings.PickedDirs.TryGetValue(m.Id, out var picked) && !string.IsNullOrWhiteSpace(picked))
                 yield return Tuple.Create(picked, SourcePicked);
+        }
 
-            // Ubisoft Connect: the known install ID, then every install (an unknown ID still holds the folder).
+        // Ubisoft Connect: the known install ID, then every install (an unknown ID still holds the folder).
+        static IEnumerable<Tuple<string, string>> Ubisoft(IGameModule m, ILocatorEnv env)
+        {
             if (m.UbisoftInstallId != null)
                 yield return Tuple.Create(env.RegGetString(UbisoftInstallsKey + "\\" + m.UbisoftInstallId, "InstallDir"), SourceUbisoft);
             foreach (var id in env.RegSubKeys(UbisoftInstallsKey))
                 yield return Tuple.Create(env.RegGetString(UbisoftInstallsKey + "\\" + id, "InstallDir"), SourceUbisoft);
+        }
 
-            // Ubisoft's own games folder, from the launcher's install dir and from settings.yaml.
-            var gamesRoots = new List<string>();
-            var launcher = env.RegGetString(UbisoftLauncherKey, "InstallDir");
-            if (!string.IsNullOrWhiteSpace(launcher)) gamesRoots.Add(Path.Combine(Normalize(launcher) ?? launcher, "games"));
-            var yaml = YamlGamesPath(env.ReadText(Path.Combine(env.LocalAppData, "Ubisoft Game Launcher", "settings.yaml")));
-            if (yaml != null) gamesRoots.Add(yaml);
-            foreach (var root in gamesRoots)
-                foreach (var d in env.SubDirs(root))
-                    yield return Tuple.Create(d, SourceUbisoft);
+        // Ubisoft's own games folder, from the launcher's install dir and from settings.yaml.
+        static IEnumerable<Tuple<string, string>> UbisoftGamesFolders(ILocatorEnv env)
+        {
+            var roots = new List<string>();
+            var launcher = Normalize(env.RegGetString(UbisoftLauncherKey, "InstallDir"));
+            if (launcher != null) roots.Add(SafeCombine(launcher, "games"));
+            var yaml = Normalize(YamlGamesPath(env.ReadText(SafeCombine(env.LocalAppData, "Ubisoft Game Launcher", "settings.yaml") ?? "")));
+            if (yaml != null) roots.Add(yaml);
+            foreach (var root in roots)
+                if (root != null)
+                    foreach (var d in env.SubDirs(root))
+                        yield return Tuple.Create(d, SourceUbisoft);
+        }
 
-            // Steam: the known app's manifest, then any Anno-named folder under common.
-            var libs = SteamLibraryRoots(env);
-            foreach (var lib in libs)
+        // Steam: the known app's manifest.
+        static IEnumerable<Tuple<string, string>> SteamManifests(IGameModule m, ILocatorEnv env)
+        {
+            if (m.SteamAppId == null) yield break;
+            foreach (var lib in SteamLibraryRoots(env))
             {
-                var common = Path.Combine(lib, "steamapps", "common");
-                if (m.SteamAppId != null)
-                {
-                    var acf = Path.Combine(lib, "steamapps", "appmanifest_" + m.SteamAppId + ".acf");
-                    if (env.FileExists(acf))
-                    {
-                        var name = AcfInstallDir(env.ReadText(acf));
-                        if (!string.IsNullOrWhiteSpace(name)) yield return Tuple.Create(Path.Combine(common, name), SourceSteam);
-                    }
-                }
+                var acf = SafeCombine(lib, "steamapps", "appmanifest_" + m.SteamAppId + ".acf");
+                if (acf == null || !env.FileExists(acf)) continue;
+                var name = AcfInstallDir(env.ReadText(acf));
+                var dir = string.IsNullOrWhiteSpace(name) ? null : SafeCombine(lib, "steamapps", "common", name);
+                if (dir != null) yield return Tuple.Create(dir, SourceSteam);
             }
-            foreach (var lib in libs)
-                foreach (var d in env.SubDirs(Path.Combine(lib, "steamapps", "common")))
+        }
+
+        // Steam: any Anno-named folder under common.
+        static IEnumerable<Tuple<string, string>> SteamCommon(ILocatorEnv env)
+        {
+            foreach (var lib in SteamLibraryRoots(env))
+            {
+                var common = SafeCombine(lib, "steamapps", "common");
+                if (common == null) continue;
+                foreach (var d in env.SubDirs(common))
                     if (Path.GetFileName(d).IndexOf("Anno", StringComparison.OrdinalIgnoreCase) >= 0)
                         yield return Tuple.Create(d, SourceSteam);
+            }
+        }
 
-            // Uninstall list (64/32-bit), entries with "Anno" in the display name.
+        // Uninstall list (64/32-bit), entries with "Anno" in the display name.
+        static IEnumerable<Tuple<string, string>> UninstallList(ILocatorEnv env)
+        {
             foreach (var u in UninstallKeys)
                 foreach (var sub in env.RegSubKeys(u))
                 {
@@ -105,7 +152,7 @@ namespace AnnoKR.Core.Locate
             var steam = Normalize(env.RegGetString(SteamKey, "InstallPath"));
             if (steam == null) return libs;
             libs.Add(steam);
-            var vdf = env.ReadText(Path.Combine(steam, "steamapps", "libraryfolders.vdf"));
+            var vdf = env.ReadText(SafeCombine(steam, "steamapps", "libraryfolders.vdf") ?? "");
             if (vdf != null)
                 foreach (var l in SteamLibraries(vdf))
                 {

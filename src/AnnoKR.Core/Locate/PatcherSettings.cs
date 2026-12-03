@@ -38,8 +38,8 @@ namespace AnnoKR.Core.Locate
             using (var f = File.Create(tmp))
             using (var w = JsonReaderWriterFactory.CreateJsonWriter(f, Encoding.UTF8, true, true))
                 new DataContractJsonSerializer(typeof(PatcherSettings), Json.Settings).WriteObject(w, this);
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            if (File.Exists(path)) File.Replace(tmp, path, null);
+            else File.Move(tmp, path);
         }
     }
 }

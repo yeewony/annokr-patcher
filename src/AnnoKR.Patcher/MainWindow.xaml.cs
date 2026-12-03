@@ -314,6 +314,7 @@ namespace AnnoKR.Patcher
 
         void Change_Click(object sender, RoutedEventArgs e)
         {
+            if (module == null) return;
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
                 Title = "Anno1404Addon.exe를 선택하세요",

@@ -260,6 +260,49 @@ namespace AnnoKR.Core.Tests
         }
 
         [TestMethod]
+        public void Find_MalformedAcfAndLauncherValues_DropOnlyThemselves()
+        {
+            var steam = Fixtures.TempDir();
+            var good = Game("Anno5.exe", Path.Combine(steam, "steamapps", "common"), "Anno 2070");
+            File.WriteAllText(Path.Combine(steam, "steamapps", "appmanifest_48240.acf"), "\"installdir\"\t\t\"a|b\"");
+            var env = new FakeEnv();
+            env.Steam(steam);
+            env.Values[GameLocator.UbisoftLauncherKey + "|InstallDir"] = "C:\\<bad>\\";
+            env.Ubisoft("1", "C:\\a|b");
+            Assert.AreEqual(good, Find(M2070(), env).Single().Dir);
+        }
+
+        [TestMethod]
+        public void Find_ThrowingModuleChecks_DoNotAbort()
+        {
+            var game = Game("Anno5.exe");
+            var other = Fixtures.TempDir();
+            var m = M2070();
+            m.Unsupported = d => { throw new InvalidOperationException(); };
+            var env = new FakeEnv();
+            env.Ubisoft("1", other);
+            env.Ubisoft("2", game);
+            Assert.AreEqual(game, Find(m, env).Single().Dir);
+        }
+
+        [TestMethod]
+        public void Module1404_UnsupportedEdition_OriginalOnly()
+        {
+            var m = new Anno1404Module(PatchBuilderTests.MiniPayload());
+            var orig = Fixtures.TempDir();
+            File.WriteAllBytes(Path.Combine(orig, "Anno4.exe"), new byte[0]);
+            var env = new FakeEnv();
+            env.Ubisoft("16232", orig);
+            var c = Find(m, env);
+            Assert.AreEqual(1, c.Count);
+            Assert.AreEqual("History Edition만 지원합니다.", c[0].Unsupported);
+            var he = PatchBuilderTests.CopyMiniGame();
+            File.WriteAllBytes(Path.Combine(he, "Anno4.exe"), new byte[0]);
+            Assert.IsNull(m.UnsupportedEdition(he));
+            Assert.IsNull(m.UnsupportedEdition(Fixtures.TempDir()));
+        }
+
+        [TestMethod]
         public void ResolvePicked_BinWin64_ReturnsRoot()
         {
             var root = Game(@"Bin\Win64\Anno2205.exe");
