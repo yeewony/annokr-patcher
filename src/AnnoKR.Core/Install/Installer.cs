@@ -338,16 +338,18 @@ namespace AnnoKR.Core
             var bad = m.OriginalSha256.Keys.Concat(m.OutputSha256.Keys).Concat(m.AddedFiles).FirstOrDefault(r => !IsInsideRoot(r));
             if (bad != null) throw new InvalidDataException("설치 기록이 손상되었습니다(게임 폴더 밖의 경로: " + bad + ").");
             var targets = Targets.Concat(m.OriginalSha256.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            string Original(string rel) => m.OriginalSha256.TryGetValue(rel, out var h) ? h
-                : m.OriginalSha256.FirstOrDefault(kv => string.Equals(kv.Key, rel, StringComparison.OrdinalIgnoreCase)).Value;
+            // Manifest hash tables are case-insensitive (Manifest.Load).
+            string Original(string rel) => m.OriginalSha256.TryGetValue(rel, out var h) ? h : null;
             progress?.Report("백업 확인");
             foreach (var rel in targets)
                 if (!File.Exists(Path.Combine(BackupDir, rel)) || Original(rel) == null || Sha256(Path.Combine(BackupDir, rel)) != Original(rel))
                     throw new InvalidDataException("백업 파일이 손상되었습니다: " + rel + ". 게임 파일 검사로 원본을 복구하세요.");
-            var keep = new HashSet<string>();
+            var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (!m.InProgress)
             {
-                var changed = targets.Where(r => File.Exists(P(r)) && (!m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h)).ToList();
+                // Only files this module knows can be judged "replaced by a game update" (FindTraces knows only those);
+                // targets known only from a newer patcher's manifest are always restored from backup.
+                var changed = Targets.Where(r => File.Exists(P(r)) && (!m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h)).ToList();
                 if (changed.Count > 0)
                 {
                     var traces = module.FindTraces(root, changed);
@@ -363,21 +365,43 @@ namespace AnnoKR.Core
             if (module.ProxyDll != null)
             {
                 var dll = P(module.ProxyDll.RelPath);
-                if (m.ForeignVersionDllBackedUp)
-                {
-                    if (!File.Exists(dll) || IsOurProxyDll()) RestoreChecked(ForeignDllBackupPath, dll, null);
-                }
+                if (m.ForeignVersionDllBackedUp && File.Exists(ForeignDllBackupPath))
+                    RestoreForeignDll(dll);
                 else if (IsOurProxyDll()) { Unprotect(dll); File.Delete(dll); }
             }
             DeleteAddedFiles();
             // Files a newer patcher added that this module does not know (the proxy DLL was handled above).
-            var known = module.AddedFiles.Select(a => a.RelPath).Concat(module.ProxyDll != null ? new[] { module.ProxyDll.RelPath } : new string[0]);
+            // A path that is also a restore target was just put back from backup and must stay.
+            var known = module.AddedFiles.Select(a => a.RelPath).Concat(module.ProxyDll != null ? new[] { module.ProxyDll.RelPath } : new string[0])
+                              .Concat(targets);
             var extra = m.AddedFiles.Where(r => !known.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
             foreach (var r in extra) TryDelete(P(r));
             foreach (var d in extra.Select(Path.GetDirectoryName).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(d => d.Length))
                 TryDeleteEmptyDir(P(d));
             TryDeleteDir(Path.Combine(root, TempDirName));
             DeleteDir(BackupDir);
+        }
+
+        /// <summary>Put back the other mod's DLL backed up at install. If yet another DLL (not ours) has taken its place
+        /// since, keep that one and move the backup next to it as "&lt;proxy&gt;.annokr-old". Throws, leaving the backup
+        /// folder in place, if the backup could not be put back.</summary>
+        void RestoreForeignDll(string dll)
+        {
+            if (!File.Exists(dll) || IsOurProxyDll())
+            {
+                if (!RestoreChecked(ForeignDllBackupPath, dll, Sha256(ForeignDllBackupPath)))
+                    throw new IOException("다른 모드의 파일(" + module.ProxyDll.RelPath + ")을 되돌리지 못했습니다. 백업(" + BackupDirName + "\\"
+                        + module.ProxyDll.RelPath + ".foreign)은 지우지 않고 그대로 두었습니다. 게임을 종료하고 다시 시도하세요.");
+                return;
+            }
+            var old = P(module.ProxyDll.RelPath + ".annokr-old");
+            for (int i = 2; File.Exists(old); i++) old = P(module.ProxyDll.RelPath + ".annokr-old" + i);
+            try { File.Move(ForeignDllBackupPath, old); }
+            catch (Exception ex)
+            {
+                throw new IOException("백업해 둔 다른 모드의 파일(" + module.ProxyDll.RelPath + ")을 게임 폴더로 옮기지 못했습니다. 백업("
+                    + BackupDirName + "\\" + module.ProxyDll.RelPath + ".foreign)은 그대로 두었습니다. 게임을 종료하고 다시 시도하세요.", ex);
+            }
         }
 
         /// <summary>A manifest path must be a plain relative path under the game folder.</summary>

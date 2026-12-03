@@ -218,6 +218,45 @@ namespace AnnoKR.Core.Tests
         }
 
         [TestMethod]
+        public void Uninstall_ForeignDllRestoreFails_Throws_AndKeepsBackup()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var foreign = Encoding.ASCII.GetBytes("FOREIGN-DLL");
+            var dll = Path.Combine(game, "version.dll");
+            File.WriteAllBytes(dll, foreign);
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            inst.Install(null, true);
+            using (new FileStream(dll, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var ex = Assert.ThrowsException<IOException>(() => inst.Uninstall(null));
+                StringAssert.Contains(ex.Message, "백업");
+            }
+            var backup = Path.Combine(game, Installer.BackupDirName, "version.dll.foreign");
+            CollectionAssert.AreEqual(foreign, File.ReadAllBytes(backup));
+            Assert.IsTrue(File.Exists(Path.Combine(game, Installer.BackupDirName, "manifest.json")));
+            inst.Uninstall(null);
+            AssertSame(orig, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Uninstall_ForeignDllBackedUp_ThenAnotherModDll_KeepsBoth()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var foreign = Encoding.ASCII.GetBytes("FOREIGN-DLL");
+            var other = Encoding.ASCII.GetBytes("ANOTHER-MOD");
+            var dll = Path.Combine(game, "version.dll");
+            File.WriteAllBytes(dll, foreign);
+            var inst = Make(game);
+            inst.Install(null, true);
+            File.WriteAllBytes(dll, other);
+            inst.Uninstall(null);
+            CollectionAssert.AreEqual(other, File.ReadAllBytes(dll));
+            CollectionAssert.AreEqual(foreign, File.ReadAllBytes(Path.Combine(game, "version.dll.annokr-old")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(game, Installer.BackupDirName)));
+        }
+
+        [TestMethod]
         public void Uninstall_AfterGameUpdate_KeepsUpdatedFiles()
         {
             var game = PatchBuilderTests.CopyMiniGame();

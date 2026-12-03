@@ -165,6 +165,72 @@ namespace AnnoKR.Core.Tests
             Assert.IsFalse(Directory.Exists(Path.Combine(game, Installer.BackupDirName)));
         }
 
+        /// <summary>A newer install with one manifest-only target <c>extra\new.rda</c>; returns its original bytes.</summary>
+        static byte[] AddManifestOnlyTarget(string game, string rel, byte[] current, bool alsoAdded = false)
+        {
+            var orig = Encoding.ASCII.GetBytes("ORIGINAL NEW TARGET");
+            var patched = Encoding.ASCII.GetBytes("PATCHED BY V3");
+            Directory.CreateDirectory(Path.Combine(game, Path.GetDirectoryName(rel)));
+            Directory.CreateDirectory(Path.Combine(game, Installer.BackupDirName, Path.GetDirectoryName(rel)));
+            File.WriteAllBytes(Path.Combine(game, Installer.BackupDirName, rel), orig);
+            File.WriteAllBytes(Path.Combine(game, rel), patched);
+            EditManifest(game, m =>
+            {
+                m.OriginalSha256[rel] = Installer.Sha256(Path.Combine(game, Installer.BackupDirName, rel));
+                m.OutputSha256[rel] = Installer.Sha256(Path.Combine(game, rel));
+                if (alsoAdded) m.AddedFiles.Add(rel.ToUpperInvariant());
+            });
+            File.WriteAllBytes(Path.Combine(game, rel), current ?? patched);
+            return orig;
+        }
+
+        [TestMethod]
+        public void Uninstall_NewerInstall_ManifestOnlyTargetChanged_IsStillRestored()
+        {
+            var game = InstallWithLegacyManifest("v2.json", 2, Version3);
+            var rel = @"extra\new.rda";
+            var orig = AddManifestOnlyTarget(game, rel, Encoding.ASCII.GetBytes("CHANGED LATER"));
+            Make(game, 2).Uninstall(null);
+            CollectionAssert.AreEqual(orig, File.ReadAllBytes(Path.Combine(game, rel)));
+        }
+
+        [TestMethod]
+        public void Uninstall_NewerInstall_AddedFileThatIsAlsoATarget_IsRestoredNotDeleted()
+        {
+            var game = InstallWithLegacyManifest("v2.json", 2, Version3);
+            var rel = @"extra\new.rda";
+            var orig = AddManifestOnlyTarget(game, rel, null, alsoAdded: true);
+            Make(game, 2).Uninstall(null);
+            CollectionAssert.AreEqual(orig, File.ReadAllBytes(Path.Combine(game, rel)));
+        }
+
+        [TestMethod]
+        public void Detect_ManifestHashKeysInOtherCase_IsInstalled()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            Make(game, 2).Install(null, false);
+            EditManifest(game, m =>
+            {
+                m.OutputSha256 = m.OutputSha256.ToDictionary(kv => kv.Key.ToUpperInvariant(), kv => kv.Value);
+                m.OriginalSha256 = m.OriginalSha256.ToDictionary(kv => kv.Key.ToUpperInvariant(), kv => kv.Value);
+            });
+            var inst = Make(game, 2);
+            Assert.AreEqual(InstallState.Installed, inst.Detect().State);
+            inst.Install(null, false);   // reinstall reads OriginalSha256[rel]
+            Assert.AreEqual(InstallState.Installed, inst.Detect().State);
+        }
+
+        [TestMethod]
+        public void Save_ReplacesExistingManifest_AndLeavesNoTemp()
+        {
+            var dir = Fixtures.TempDir();
+            var path = Path.Combine(dir, "manifest.json");
+            new Manifest { Version = 1 }.Save(path);
+            new Manifest { Version = 2 }.Save(path);
+            Assert.AreEqual(2, Manifest.Load(path).Version);
+            CollectionAssert.AreEqual(new[] { "manifest.json" }, Directory.GetFiles(dir).Select(Path.GetFileName).ToArray());
+        }
+
         [TestMethod]
         public void Uninstall_Refuses_ManifestPathOutsideGame()
         {
