@@ -104,6 +104,8 @@ namespace AnnoKR.Core
 
         public Status Detect()
         {
+            // A game that is not ready has nothing of ours installed; do not read its folder at all.
+            if (!module.Ready) return new Status { State = InstallState.NotInstalled };
             var st = new Status { GameVersion = module.GameVersion(root) };
             if (File.Exists(ManifestPath))
             {
@@ -178,8 +180,11 @@ namespace AnnoKR.Core
             catch (Exception) { return false; }
         }
 
+        const string NotReadyMessage = "이 게임의 한글패치는 아직 준비 중입니다.";
+
         public void Install(IProgress<string> progress, bool acceptForeignDll)
         {
+            if (!module.Ready) throw new NotSupportedException(NotReadyMessage);
             if (isGameRunning()) throw new GameRunningException();
             var st = Detect();
             if (st.State == InstallState.Abnormal) throw new NotOriginalException(st.Problems);
@@ -325,6 +330,7 @@ namespace AnnoKR.Core
         /// files) is undone completely before the backups are deleted.</summary>
         public void Uninstall(IProgress<string> progress)
         {
+            if (!module.Ready) throw new NotSupportedException(NotReadyMessage);
             if (isGameRunning()) throw new GameRunningException();
             if (!File.Exists(ManifestPath)) throw new InvalidOperationException("한글패치가 설치되어 있지 않습니다.");
             var m = Manifest.Load(ManifestPath);

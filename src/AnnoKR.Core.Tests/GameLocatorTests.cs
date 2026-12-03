@@ -229,6 +229,19 @@ namespace AnnoKR.Core.Tests
         }
 
         [TestMethod]
+        public void Find_PendingModule2205_ViaUbisoftInstalls()
+        {
+            var game = Game(@"Bin\Win64\Anno2205.exe");
+            var env = new FakeEnv();
+            env.Ubisoft("1253", game + "/");
+            var m = GameCatalog.All(new PatcherPayload())[2];
+            var c = Find(m, env);
+            Assert.AreEqual(1, c.Count);
+            Assert.AreEqual(game, c[0].Dir);
+            Assert.AreEqual("Ubisoft Connect", c[0].Source);
+        }
+
+        [TestMethod]
         public void Find_InvalidDirs_Excluded()
         {
             var empty = Path.Combine(Fixtures.TempDir(), "empty");
