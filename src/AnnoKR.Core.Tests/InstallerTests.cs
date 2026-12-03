@@ -1,0 +1,312 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace AnnoKR.Core.Tests
+{
+    [TestClass]
+    public class InstallerTests
+    {
+        static Dictionary<string, byte[]> Snapshot(string root) =>
+            Directory.GetFiles(root, "*", SearchOption.AllDirectories).ToDictionary(f => f.Substring(root.Length + 1), File.ReadAllBytes);
+
+        static void AssertSame(Dictionary<string, byte[]> a, Dictionary<string, byte[]> b)
+        {
+            CollectionAssert.AreEquivalent(a.Keys.ToList(), b.Keys.ToList());
+            foreach (var k in a.Keys) CollectionAssert.AreEqual(a[k], b[k], k);
+        }
+
+        static Installer Make(string game, Func<bool> running = null) =>
+            new Installer(game, PatchBuilderTests.MiniPayload(), running ?? (() => false));
+
+        [TestMethod]
+        public void Detect_NotInstalled()
+        {
+            Assert.AreEqual(InstallState.NotInstalled, Make(PatchBuilderTests.CopyMiniGame()).Detect().State);
+        }
+
+        class SyncProgress : IProgress<string>
+        {
+            public List<string> Messages = new List<string>();
+            public void Report(string value) => Messages.Add(value);
+        }
+
+        [TestMethod]
+        public void Install_EndsWithVerifyStep()
+        {
+            var p = new SyncProgress();
+            Make(PatchBuilderTests.CopyMiniGame()).Install(p, false);
+            Assert.AreEqual(Installer.StepVerify, p.Messages.Last());
+        }
+
+        [TestMethod]
+        public void Install_VerifyStep_DetectsTamperedFile_AndRollsBack()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            inst.BeforeVerifyHook = () => File.WriteAllBytes(GameFiles.In(game).AddonEng0, new byte[] { 1, 2, 3 });
+            Assert.ThrowsException<InvalidDataException>(() => inst.Install(null, false));
+            AssertSame(orig, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Install_Then_Detect_Installed_AndOriginalsBackedUp()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            inst.Install(null, false);
+            var st = inst.Detect();
+            Assert.AreEqual(InstallState.Installed, st.State);
+            Assert.AreEqual(1, st.InstalledVersion);
+            foreach (var rel in GameFiles.Relative)
+                CollectionAssert.AreEqual(orig[rel], File.ReadAllBytes(Path.Combine(game, Installer.BackupDirName, rel)), rel);
+            CollectionAssert.AreEqual(new byte[] { 0x4D, 0x5A, 1 }, File.ReadAllBytes(Path.Combine(game, "version.dll")));
+            Assert.IsTrue(File.Exists(Path.Combine(game, "korean_fonts", "GowunDodum-Regular.ttf")));
+            Assert.IsTrue(File.Exists(Path.Combine(game, "korean_fonts", "GowunDodum-OFL.txt")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(game, Installer.TempDirName)));
+        }
+
+        [TestMethod]
+        public void Uninstall_RestoresByteIdentical_AndRemovesAddedFiles()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            inst.Install(null, false);
+            File.WriteAllBytes(Path.Combine(game, "korean_fonts", "warm_fonts.bin"), new byte[] { 1 });
+            File.WriteAllText(Path.Combine(game, "annokr_hook_Anno1404Addon.log"), "log");
+            inst.Uninstall(null);
+            AssertSame(orig, Snapshot(game));
+            Assert.IsFalse(Directory.Exists(Path.Combine(game, "korean_fonts")));
+            Assert.AreEqual(InstallState.NotInstalled, inst.Detect().State);
+        }
+
+        [TestMethod]
+        public void Install_Refuses_WhenGameRunning()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            Assert.ThrowsException<GameRunningException>(() => Make(game, () => true).Install(null, false));
+            AssertSame(orig, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Install_Refuses_PatchedInput()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var main = GameFiles.In(game).MainEng0;
+            var tmp = main + ".x";
+            Rda2.WritePatched(main, tmp, new Dictionary<string, byte[]> {
+                { "data/loca/eng/txt/interface.txt", Encoding.Unicode.GetBytes("﻿100=길드\r\n") } }, null);
+            File.Copy(tmp, main, true);
+            File.Delete(tmp);
+            var inst = Make(game);
+            Assert.AreEqual(InstallState.Abnormal, inst.Detect().State);
+            var ex = Assert.ThrowsException<NotOriginalException>(() => inst.Install(null, false));
+            Assert.IsTrue(ex.Traces.Count > 0);
+            Assert.IsFalse(Directory.Exists(Path.Combine(game, Installer.BackupDirName)));
+        }
+
+        [TestMethod]
+        public void PatchTraces_FindsEachKind()
+        {
+            var outDir = Fixtures.TempDir();
+            PatchBuilder.Build(GameFiles.In(PatchBuilderTests.MiniGame), GameFiles.In(outDir), PatchBuilderTests.MiniPayload(), null);
+            Assert.AreEqual(0, PatchTraces.Find(GameFiles.In(PatchBuilderTests.MiniGame)).Count);
+            var t = PatchTraces.Find(GameFiles.In(outDir));
+            Assert.IsTrue(t.Any(x => x.StartsWith(@"maindata\eng0.rda")), string.Join("|", t));
+            Assert.IsTrue(t.Any(x => x.StartsWith(@"addon\eng0.rda")), string.Join("|", t));
+            Assert.IsTrue(t.Any(x => x.StartsWith(@"ahe\a4he0.rda")), string.Join("|", t));
+            var mixed = GameFiles.In(PatchBuilderTests.MiniGame);
+            mixed.HeRda = GameFiles.In(outDir).HeRda;
+            Assert.IsTrue(PatchTraces.Find(mixed).Any(x => x.StartsWith(@"ahe\file.db")));
+        }
+
+        [TestMethod]
+        public void Install_ForeignVersionDll_RequiresAccept_AndRestoredOnUninstall()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var foreign = Encoding.ASCII.GetBytes("FOREIGN-DLL");
+            File.WriteAllBytes(Path.Combine(game, "version.dll"), foreign);
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            Assert.ThrowsException<ForeignVersionDllException>(() => inst.Install(null, false));
+            AssertSame(orig, Snapshot(game));
+            inst.Install(null, true);
+            CollectionAssert.AreEqual(new byte[] { 0x4D, 0x5A, 1 }, File.ReadAllBytes(Path.Combine(game, "version.dll")));
+            inst.Uninstall(null);
+            AssertSame(orig, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Install_FailureMidway_LeavesOriginals()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            int n = 0;
+            inst.BeforeReplaceHook = rel => { if (++n == 3) throw new IOException("disk full (test)"); };
+            Assert.ThrowsException<IOException>(() => inst.Install(null, false));
+            AssertSame(orig, Snapshot(game));
+            Assert.AreEqual(InstallState.NotInstalled, inst.Detect().State);
+        }
+
+        [TestMethod]
+        public void Install_ReadOnlyTargets_Succeed_AndUninstallRestores()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            foreach (var f in GameFiles.In(game).All) File.SetAttributes(f, FileAttributes.ReadOnly);
+            var inst = Make(game);
+            Assert.IsTrue(inst.DryRun(Fixtures.TempDir(), null).Ok);
+            inst.Install(null, false);
+            Assert.AreEqual(InstallState.Installed, inst.Detect().State);
+            inst.Uninstall(null);
+            AssertSame(orig, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Install_RollbackFails_KeepsBackups_DetectInterrupted_RecoverRestores()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            FileStream lockStream = null;
+            int n = 0;
+            inst.BeforeReplaceHook = rel =>
+            {
+                if (++n != 3) return;
+                Assert.IsTrue(Manifest.Load(Path.Combine(game, Installer.BackupDirName, "manifest.json")).InProgress);
+                lockStream = new FileStream(GameFiles.In(game).MainEng0, FileMode.Open, FileAccess.Read, FileShare.None);
+                throw new IOException("disk full (test)");
+            };
+            try
+            {
+                var ex = Assert.ThrowsException<RollbackFailedException>(() => inst.Install(null, false));
+                Assert.IsInstanceOfType(ex.InnerException, typeof(IOException));
+            }
+            finally { lockStream?.Dispose(); }
+            foreach (var rel in GameFiles.Relative)
+                CollectionAssert.AreEqual(orig[rel], File.ReadAllBytes(Path.Combine(game, Installer.BackupDirName, rel)), rel);
+            Assert.AreEqual(InstallState.Interrupted, inst.Detect().State);
+            inst.Uninstall(null);
+            AssertSame(orig, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Reinstall_ForeignDllAppeared_BackedUpAndRestoredOnUninstall()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            inst.Install(null, false);
+            var foreign = Encoding.ASCII.GetBytes("RESHADE");
+            File.WriteAllBytes(Path.Combine(game, "version.dll"), foreign);
+            Assert.ThrowsException<ForeignVersionDllException>(() => inst.Install(null, false));
+            inst.Install(null, true);
+            inst.Uninstall(null);
+            CollectionAssert.AreEqual(foreign, File.ReadAllBytes(Path.Combine(game, "version.dll")));
+            File.Delete(Path.Combine(game, "version.dll"));
+            AssertSame(orig, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Uninstall_AfterGameUpdate_KeepsUpdatedFiles()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var inst = Make(game);
+            inst.Install(null, false);
+            var newAddon = Path.Combine(Fixtures.TempDir(), "eng0.rda");
+            Rda2.WritePatched(Path.Combine(PatchBuilderTests.MiniGame, "addon", "eng0.rda"), newAddon, null,
+                new Dictionary<string, byte[]> { { "data/new_in_update.txt", new byte[] { 7 } } });
+            File.Copy(newAddon, GameFiles.In(game).AddonEng0, true);
+            inst.Uninstall(null);
+            CollectionAssert.AreEqual(File.ReadAllBytes(newAddon), File.ReadAllBytes(GameFiles.In(game).AddonEng0));
+            CollectionAssert.AreEqual(File.ReadAllBytes(Path.Combine(PatchBuilderTests.MiniGame, "maindata", "eng0.rda")),
+                                      File.ReadAllBytes(GameFiles.In(game).MainEng0));
+            Assert.AreEqual(InstallState.NotInstalled, inst.Detect().State);
+        }
+
+        [TestMethod]
+        public void Leftovers_OurDllWithoutManifest_CleanupMakesNotInstalled()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            File.WriteAllBytes(Path.Combine(game, "version.dll"), new byte[] { 0x4D, 0x5A, 1 });
+            Directory.CreateDirectory(Path.Combine(game, "korean_fonts"));
+            File.WriteAllBytes(Path.Combine(game, "korean_fonts", "warm_fonts.bin"), new byte[] { 1 });
+            var inst = Make(game);
+            var st = inst.Detect();
+            Assert.AreEqual(InstallState.Abnormal, st.State);
+            Assert.IsTrue(st.HasOurLeftovers);
+            inst.RemoveLeftovers();
+            Assert.AreEqual(InstallState.NotInstalled, inst.Detect().State);
+            AssertSame(orig, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Detect_ManifestMissingOutputHash_NoCrash()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var inst = Make(game);
+            inst.Install(null, false);
+            var mp = Path.Combine(game, Installer.BackupDirName, "manifest.json");
+            var m = Manifest.Load(mp);
+            m.OutputSha256.Remove(@"ahe\file.db");
+            m.Save(mp);
+            Assert.AreEqual(InstallState.UpdateDetected, inst.Detect().State);
+        }
+
+        [TestMethod]
+        public void Reinstall_UsesBackupAsInput()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var inst = Make(game);
+            inst.Install(null, false);
+            var first = Snapshot(game);
+            inst.Install(null, false);
+            var second = Snapshot(game);
+            foreach (var rel in GameFiles.Relative.Concat(GameFiles.Relative.Select(r => Path.Combine(Installer.BackupDirName, r))))
+                CollectionAssert.AreEqual(first[rel], second[rel], rel);
+        }
+
+        [TestMethod]
+        public void GameUpdate_PartialOverwrite_DetectedAndRebacked()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var inst = Make(game);
+            inst.Install(null, false);
+            // the "update" puts a new original addon eng0 back (different bytes from the old original)
+            var newAddon = Path.Combine(Fixtures.TempDir(), "eng0.rda");
+            Rda2.WritePatched(Path.Combine(PatchBuilderTests.MiniGame, "addon", "eng0.rda"), newAddon, null,
+                new Dictionary<string, byte[]> { { "data/new_in_update.txt", new byte[] { 7 } } });
+            File.Copy(newAddon, GameFiles.In(game).AddonEng0, true);
+            var st = inst.Detect();
+            Assert.AreEqual(InstallState.UpdateDetected, st.State);
+            CollectionAssert.AreEqual(new[] { @"addon\eng0.rda" }, st.Problems);
+            inst.Install(null, false);
+            Assert.AreEqual(InstallState.Installed, inst.Detect().State);
+            CollectionAssert.AreEqual(File.ReadAllBytes(newAddon), File.ReadAllBytes(Path.Combine(game, Installer.BackupDirName, "addon", "eng0.rda")));
+            Assert.IsTrue(Rda2.ReadEntries(GameFiles.In(game).AddonEng0).Any(e => e.Name == "data/new_in_update.txt"));
+        }
+
+        [TestMethod]
+        public void DryRun_WritesNothingToGame()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var orig = Snapshot(game);
+            var outDir = Fixtures.TempDir();
+            var r = Make(game).DryRun(outDir, null);
+            Assert.IsTrue(r.Ok, r.Report);
+            AssertSame(orig, Snapshot(game));
+            Assert.IsTrue(File.Exists(Path.Combine(outDir, "report.txt")));
+            Assert.IsTrue(File.Exists(Path.Combine(outDir, "ahe", "file.db")));
+            StringAssert.Contains(r.Report, "패치 흔적 없음");
+        }
+    }
+}

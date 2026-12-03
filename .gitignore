@@ -1,0 +1,23 @@
+# 명시한 경로만 공개한다(화이트리스트). 실제 게임 파일(*.rda, file.db)은 절대 넣지 않는다 — src/AnnoKR.Core.Tests/fixtures의 rda·db는 테스트용으로 직접 만든 작은 합성 파일.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/CREDITS.md
+!/LICENSE
+!/CHANGELOG.md
+!/AnnoKR.sln
+!/Directory.Build.props
+!/build.sh
+!/src/
+!/src/**/
+!/src/**/*.cs
+!/src/**/*.csproj
+!/src/**/*.xaml
+!/src/**/app.manifest
+!/src/AnnoKR.Patcher/Assets/**
+!/src/AnnoKR.Core.Tests/fixtures/**
+# 빌드 산출물
+bin/
+obj/
+TestResults/

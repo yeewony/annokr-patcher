@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>AnnoKR.Patcher</RootNamespace>
+    <AssemblyName>AnnoKR-Patcher</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\anno1404.ico</ApplicationIcon>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <!-- Development build (PatcherVersion 0) keeps the dry run (command line and the ▾ menu); release builds leave it out. -->
+  <PropertyGroup Condition="'$(PatcherVersion)' == '0'">
+    <DefineConstants>$(DefineConstants);DEVBUILD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\AnnoKR.Core\**\*.cs" Exclude="..\AnnoKR.Core\obj\**;..\AnnoKR.Core\bin\**" Link="Core\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Runtime.Serialization" />
+  </ItemGroup>
+  <PropertyGroup>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</RepoRoot>
+    <Anno1404Repo Condition="'$(Anno1404Repo)' == ''">$([System.IO.Path]::GetFullPath('$(RepoRoot)\..\anno1404kr'))</Anno1404Repo>
+    <VersionDllPath Condition="'$(VersionDllPath)' == ''">$(Anno1404Repo)\native\out\version.dll</VersionDllPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="PatchVersion" Value="$(PatcherVersion)" />
+  </ItemGroup>
+
+  <!-- Pack data/, fonts/, the logo and version.dll into payload.zip and embed it (one exe, nothing beside it). -->
+  <Target Name="AnnoKRPayload" BeforeTargets="BeforeBuild">
+    <PropertyGroup>
+      <PayloadDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)payload\</PayloadDir>
+      <PayloadZip>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)payload.zip</PayloadZip>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(VersionDllPath)')" Text="version.dll not found at $(VersionDllPath). Run anno1404kr/native/build.sh first." />
+    <ItemGroup>
+      <PayloadData Include="$(Anno1404Repo)\data\**\*" Exclude="$(Anno1404Repo)\data\fonts\**" />
+      <PayloadFonts Include="$(Anno1404Repo)\data\fonts\*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(PayloadDir)" />
+    <Copy SourceFiles="@(PayloadData)" DestinationFiles="@(PayloadData->'$(PayloadDir)data\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(PayloadFonts)" DestinationFolder="$(PayloadDir)fonts" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\Assets\anno1404_logo.png" DestinationFolder="$(PayloadDir)assets" />
+    <Copy SourceFiles="$(VersionDllPath)" DestinationFolder="$(PayloadDir)native" />
+    <ZipDirectory SourceDirectory="$(PayloadDir)" DestinationFile="$(PayloadZip)" Overwrite="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />
+    </ItemGroup>
+  </Target>
+</Project>
