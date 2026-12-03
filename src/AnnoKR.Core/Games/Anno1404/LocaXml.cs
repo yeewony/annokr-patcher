@@ -2,7 +2,7 @@ using System;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace AnnoKR.Core
+namespace AnnoKR.Core.Games.Anno1404
 {
     /// <summary>localisation.xml font patch (fontcfg.patch_localisation_xml): point &lt;FontFilename&gt; at
     /// fonts/&lt;file&gt;, every &lt;FontName&gt; at the font, and raise each &lt;Font&gt;'s &lt;Weight&gt; to at least

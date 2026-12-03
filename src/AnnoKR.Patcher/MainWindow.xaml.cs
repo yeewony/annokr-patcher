@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using AnnoKR.Core;
+using AnnoKR.Core.Games.Anno1404;
 
 namespace AnnoKR.Patcher
 {
@@ -26,7 +27,8 @@ namespace AnnoKR.Patcher
                               Active = new SolidColorBrush(Color.FromRgb(0xD8, 0xD0, 0xC0)),
                               Waiting = new SolidColorBrush(Color.FromRgb(0x6F, 0x68, 0x5C));
 
-        readonly Payload payload;
+        readonly Payload1404 payload;
+        readonly Anno1404Module module;
         string game;
         bool busy;
         readonly ObservableCollection<StepItem> steps = new ObservableCollection<StepItem>();
@@ -37,7 +39,8 @@ namespace AnnoKR.Patcher
         public MainWindow()
         {
             InitializeComponent();
-            payload = Payload.FromEmbedded();
+            payload = Payload1404.FromEmbedded();
+            module = new Anno1404Module(payload);
             VersionText.Text = "v" + payload.Version;
 #if !DEVBUILD
             MoreButton.Visibility = Visibility.Collapsed;   // dry run is a development-build tool
@@ -66,7 +69,7 @@ namespace AnnoKR.Patcher
         static bool GameRunning() =>
             Process.GetProcessesByName("Anno1404Addon").Any() || Process.GetProcessesByName("Anno1404").Any();
 
-        Installer MakeInstaller() => new Installer(game, payload, GameRunning);
+        Installer MakeInstaller() => new Installer(game, module, GameRunning);
 
         void ShowPanel(UIElement panel)
         {
@@ -239,7 +242,7 @@ namespace AnnoKR.Patcher
             if (busy || game == null) return;
             if (GameRunning()) { ShowError(new GameRunningException()); return; }
             var dll = Path.Combine(game, "version.dll");
-            if (!acceptForeign && File.Exists(dll) && !Installer.IsOurDll(dll, payload.VersionDll))
+            if (!acceptForeign && File.Exists(dll) && !module.IsOurProxyDll(dll))
             {
                 var r = MessageBox.Show(this, "게임 폴더에 다른 모드의 version.dll이 있습니다.\n설치하면 그 모드가 꺼지고, 제거할 때 되돌립니다.\n\n계속할까요?",
                                         "Anno 1404 한글패치", MessageBoxButton.OKCancel, MessageBoxImage.Warning);

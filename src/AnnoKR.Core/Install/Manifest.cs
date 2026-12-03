@@ -24,11 +24,11 @@ namespace AnnoKR.Core
             var tmp = path + ".tmp";
             using (var f = File.Create(tmp))
             using (var w = JsonReaderWriterFactory.CreateJsonWriter(f, System.Text.Encoding.UTF8, true, true))
-                new DataContractJsonSerializer(typeof(Manifest), Payload.JsonSettings).WriteObject(w, this);
+                new DataContractJsonSerializer(typeof(Manifest), Json.Settings).WriteObject(w, this);
             if (File.Exists(path)) File.Delete(path);
             File.Move(tmp, path);
         }
 
-        public static Manifest Load(string path) => Payload.ReadJson<Manifest>(File.ReadAllBytes(path));
+        public static Manifest Load(string path) => Json.Read<Manifest>(File.ReadAllBytes(path));
     }
 }

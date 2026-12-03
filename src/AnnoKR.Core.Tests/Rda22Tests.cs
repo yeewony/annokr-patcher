@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using AnnoKR.Core.Games.Anno1404;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AnnoKR.Core.Tests

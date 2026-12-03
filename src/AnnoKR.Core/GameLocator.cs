@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using AnnoKR.Core.Games.Anno1404;
 using Microsoft.Win32;
 
 namespace AnnoKR.Core

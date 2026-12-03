@@ -3,7 +3,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace AnnoKR.Core
+namespace AnnoKR.Core.Games.Anno1404
 {
     public class LocaLine
     {

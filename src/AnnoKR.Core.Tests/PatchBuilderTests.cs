@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using AnnoKR.Core.Games;
+using AnnoKR.Core.Games.Anno1404;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AnnoKR.Core.Tests
@@ -12,28 +14,7 @@ namespace AnnoKR.Core.Tests
         internal static string MiniGame => Path.Combine(Fixtures.Dir, "mini_game");
         static string MiniPython => Path.Combine(Fixtures.Dir, "mini_python");
 
-        /// <summary>Payload equivalent to fixtures/mini_payload + the fake font fixtures_gen.py used.</summary>
-        internal static Payload MiniPayload()
-        {
-            var dir = Path.Combine(Fixtures.Dir, "mini_payload");
-            var p = new Payload
-            {
-                Version = 1,
-                Font = Encoding.ASCII.GetBytes("GOWUNFONT"),
-                FontLicense = Encoding.ASCII.GetBytes("OFL"),
-                VersionDll = new byte[] { 0x4D, 0x5A, 1 },
-                Logo = new byte[0],
-                KnownEditions = new List<KnownEdition>(),
-                HeTexts = Payload.ReadJson<Dictionary<string, string>>(File.ReadAllBytes(Path.Combine(dir, "data", "he", "texts_ko.json"))),
-            };
-            var loca = Path.Combine(dir, "data", "loca");
-            foreach (var f in Directory.GetFiles(loca, "*.tsv", SearchOption.AllDirectories))
-            {
-                var rel = f.Substring(loca.Length + 1).Replace('\\', '/');
-                p.Loca[rel.Substring(0, rel.Length - 4)] = Tsv.Parse(File.ReadAllText(f, Encoding.UTF8));
-            }
-            return p;
-        }
+        internal static Payload1404 MiniPayload() => TestPayload.Mini();
 
         /// <summary>Copy of the mini game in a fresh folder whose path contains Korean and spaces.</summary>
         internal static string CopyMiniGame()
@@ -117,7 +98,7 @@ namespace AnnoKR.Core.Tests
             s.Warnings.Add("원본에 없는 번역 파일: x");
             var sha = new Dictionary<string, string> { { @"maindata\eng0.rda", "aa" } };
             var ed = new KnownEdition { Name = "Ubisoft Connect 4.0.4253", Files = new Dictionary<string, string>() };
-            var r = DryRunReport.Render(@"E:\게임", 5, s, sha, ed, new[] { "version.dll" }, new[] { "흔적 하나" });
+            var r = DryRunReport.Render("Anno 1404", @"E:\게임", 5, s, sha, ed, new[] { "version.dll" }, new[] { "흔적 하나" });
             StringAssert.Contains(r, @"E:\게임");
             StringAssert.Contains(r, "v5");
             StringAssert.Contains(r, @"maindata\eng0.rda  aa");
@@ -127,7 +108,7 @@ namespace AnnoKR.Core.Tests
             StringAssert.Contains(r, "version.dll");
             StringAssert.Contains(r, "흔적 하나");
             StringAssert.Contains(r, "원본에 없는 번역 파일: x");
-            StringAssert.Contains(DryRunReport.Render(@"E:\g", 1, s, sha, null, new string[0], new string[0]), "알려진 원본과 다름");
+            StringAssert.Contains(DryRunReport.Render("Anno 1404", @"E:\g", 1, s, sha, null, new string[0], new string[0]), "알려진 원본과 다름");
         }
     }
 }

@@ -4,18 +4,11 @@ using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
 using System.Text;
+using AnnoKR.Core.Games;
 
-namespace AnnoKR.Core
+namespace AnnoKR.Core.Games.Anno1404
 {
-    [DataContract]
-    public class KnownEdition
-    {
-        [DataMember(Name = "name")] public string Name;
-        [DataMember(Name = "files")] public Dictionary<string, string> Files;
-    }
-
     [DataContract]
     class KnownHashesFile
     {
@@ -24,8 +17,8 @@ namespace AnnoKR.Core
 
     /// <summary>Everything the patcher ships, read from payload.zip (built from the public repo at compile time):
     /// data/loca/&lt;RDA entry&gt;.tsv, data/he/texts_ko.json, data/known_hashes.json, fonts/, native/version.dll,
-    /// assets/anno1404_logo.png.</summary>
-    public class Payload
+    /// assets/anno1404_logo.png (optional).</summary>
+    public class Payload1404
     {
         public int Version;
         public Dictionary<string, Dictionary<string, string>> Loca = new Dictionary<string, Dictionary<string, string>>();
@@ -35,16 +28,7 @@ namespace AnnoKR.Core
 
         public const string ResourceName = "payload.zip";
 
-        internal static readonly DataContractJsonSerializerSettings JsonSettings =
-            new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true };
-
-        internal static T ReadJson<T>(byte[] data)
-        {
-            using (var ms = new MemoryStream(data))
-                return (T)new DataContractJsonSerializer(typeof(T), JsonSettings).ReadObject(ms);
-        }
-
-        public static Payload Load(Stream zip, int version)
+        public static Payload1404 Load(Stream zip, int version)
         {
             var files = new Dictionary<string, byte[]>();
             using (var z = new ZipArchive(zip, ZipArchiveMode.Read, true))
@@ -62,7 +46,7 @@ namespace AnnoKR.Core
                 return b;
             }
 
-            var p = new Payload { Version = version };
+            var p = new Payload1404 { Version = version };
             foreach (var kv in files.Where(f => f.Key.StartsWith("data/loca/") && f.Key.EndsWith(".tsv")))
             {
                 var entry = kv.Key.Substring("data/loca/".Length, kv.Key.Length - "data/loca/".Length - ".tsv".Length);
@@ -71,14 +55,14 @@ namespace AnnoKR.Core
             p.Font = Need("fonts/GowunDodum-Regular.ttf");
             p.FontLicense = Need("fonts/GowunDodum-OFL.txt");
             p.VersionDll = Need("native/version.dll");
-            p.Logo = Need("assets/anno1404_logo.png");
-            p.HeTexts = ReadJson<Dictionary<string, string>>(Need("data/he/texts_ko.json"));
-            p.KnownEditions = ReadJson<KnownHashesFile>(Need("data/known_hashes.json")).Editions ?? new List<KnownEdition>();
+            p.Logo = files.TryGetValue("assets/anno1404_logo.png", out var logo) ? logo : null;
+            p.HeTexts = Json.Read<Dictionary<string, string>>(Need("data/he/texts_ko.json"));
+            p.KnownEditions = Json.Read<KnownHashesFile>(Need("data/known_hashes.json")).Editions ?? new List<KnownEdition>();
             return p;
         }
 
         /// <summary>Payload embedded in the running exe; version from the PatchVersion assembly metadata.</summary>
-        public static Payload FromEmbedded()
+        public static Payload1404 FromEmbedded()
         {
             var asm = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
             var s = asm.GetManifestResourceStream(ResourceName) ?? throw new InvalidDataException("payload.zip resource missing");

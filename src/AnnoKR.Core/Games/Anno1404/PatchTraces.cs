@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace AnnoKR.Core
+namespace AnnoKR.Core.Games.Anno1404
 {
     /// <summary>Finds signs that a game file is already patched (ours, the 2020 community patch, or another
     /// Korean patch). A patched file must never be backed up as "original". Empty list = looks original.</summary>

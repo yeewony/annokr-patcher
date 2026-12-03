@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using AnnoKR.Core.Games;
 
-namespace AnnoKR.Core
+namespace AnnoKR.Core.Games.Anno1404
 {
     /// <summary>The four game files the patch rewrites, under one root.</summary>
     public class GameFiles
@@ -22,12 +23,6 @@ namespace AnnoKR.Core
         };
 
         public string[] All => new[] { MainEng0, AddonEng0, HeRda, HeDb };
-    }
-
-    public class BuildStats
-    {
-        public int LocaFiles, KeysApplied, KeysMissingInOriginal, HeLines;
-        public List<string> Warnings = new List<string>();
     }
 
     /// <summary>Builds the patched files from originals. Same result as tools/build.py + tools/he_build.py.</summary>
@@ -48,7 +43,7 @@ namespace AnnoKR.Core
             return d;
         }
 
-        public static BuildStats Build(GameFiles input, GameFiles output, Payload p, IProgress<string> progress)
+        public static BuildStats Build(GameFiles input, GameFiles output, Payload1404 p, IProgress<string> progress)
         {
             var s = new BuildStats();
             foreach (var f in output.All) Directory.CreateDirectory(Path.GetDirectoryName(f));
@@ -94,7 +89,7 @@ namespace AnnoKR.Core
         }
 
         /// <summary>Re-read the outputs and check they hold what the payload says. Throws InvalidDataException.</summary>
-        public static void Verify(GameFiles output, Payload p)
+        public static void Verify(GameFiles output, Payload1404 p)
         {
             try
             {

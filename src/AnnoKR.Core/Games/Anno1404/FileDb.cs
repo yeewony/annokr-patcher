@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace AnnoKR.Core
+namespace AnnoKR.Core.Games.Anno1404
 {
     /// <summary>ahe/file.db: the index the game actually reads for a4he0.rda. Each file record is a
     /// length-prefixed UTF-16 name node (0x80 + LEB128 byte length + name) followed by tagged u64 fields

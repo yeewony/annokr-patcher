@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace AnnoKR.Core
+namespace AnnoKR.Core.Games.Anno1404
 {
     /// <summary>HE overlay data/texts.xml: put the Korean text into languageID 1 (en_us) of each line.
     /// Mirrors he_build.patch_texts.</summary>

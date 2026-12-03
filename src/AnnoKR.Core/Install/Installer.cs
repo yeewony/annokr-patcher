@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using AnnoKR.Core.Games;
 
 namespace AnnoKR.Core
 {
@@ -16,7 +16,7 @@ namespace AnnoKR.Core
         public string GameVersion;
         /// <summary>Abnormal: patch traces. UpdateDetected: relative paths of the files the game replaced.</summary>
         public List<string> Problems = new List<string>();
-        /// <summary>Our version.dll / korean_fonts are present without an install record.</summary>
+        /// <summary>Our added files are present without an install record.</summary>
         public bool HasOurLeftovers;
     }
 
@@ -53,11 +53,9 @@ namespace AnnoKR.Core
     public class Installer
     {
         public const string BackupDirName = "_annokr_backup", TempDirName = "_annokr_tmp";
-        public const string ForeignDllBackup = "version.dll.foreign", OurDllProduct = "AnnoKR Hook";
-        static readonly string[] Added = { "version.dll", @"korean_fonts\GowunDodum-Regular.ttf", @"korean_fonts\GowunDodum-OFL.txt" };
 
         readonly string root;
-        readonly Payload payload;
+        readonly IGameModule module;
         readonly Func<bool> isGameRunning;
 
         /// <summary>Test hook: called with the relative path just before each target file is replaced.</summary>
@@ -67,16 +65,21 @@ namespace AnnoKR.Core
 
         public const string StepVerify = "설치 확인";
 
-        public Installer(string gameRoot, Payload p, Func<bool> isGameRunning)
+        public Installer(string gameRoot, IGameModule module, Func<bool> isGameRunning)
         {
             root = gameRoot;
-            payload = p;
+            this.module = module;
             this.isGameRunning = isGameRunning;
         }
 
         string BackupDir => Path.Combine(root, BackupDirName);
         string ManifestPath => Path.Combine(BackupDir, "manifest.json");
         string P(string rel) => Path.Combine(root, rel);
+        string[] Targets => module.TargetFiles;
+        /// <summary>Backup of another mod's DLL that had the proxy DLL's name.</summary>
+        string ForeignDllBackupPath => Path.Combine(BackupDir, module.ProxyDll.RelPath + ".foreign");
+        IEnumerable<AddedFile> NonProxyAdded => module.AddedFiles.Where(a => a != module.ProxyDll);
+        bool IsOurProxyDll() => module.ProxyDll != null && module.IsOurProxyDll(P(module.ProxyDll.RelPath));
 
         public static string Sha256(string path)
         {
@@ -85,26 +88,9 @@ namespace AnnoKR.Core
                 return BitConverter.ToString(h.ComputeHash(s)).Replace("-", "").ToLowerInvariant();
         }
 
-        public static bool IsOurDll(string path, byte[] shipped)
-        {
-            if (!File.Exists(path)) return false;
-            try
-            {
-                if (FileVersionInfo.GetVersionInfo(path).ProductName == OurDllProduct) return true;
-            }
-            catch (Exception) { }
-            return shipped != null && File.ReadAllBytes(path).SequenceEqual(shipped);
-        }
-
-        string GameVersion()
-        {
-            try { return FileVersionInfo.GetVersionInfo(P("Anno1404Addon.exe")).FileVersion; }
-            catch (Exception) { return null; }
-        }
-
         public Status Detect()
         {
-            var st = new Status { GameVersion = GameVersion() };
+            var st = new Status { GameVersion = module.GameVersion(root) };
             if (File.Exists(ManifestPath))
             {
                 var m = Manifest.Load(ManifestPath);
@@ -115,31 +101,44 @@ namespace AnnoKR.Core
                     st.Problems.Add("설치가 중간에 멈췄습니다. [복구]로 원본을 되돌릴 수 있습니다.");
                     return st;
                 }
-                st.Problems = GameFiles.Relative.Where(r => !File.Exists(P(r)) || !m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h).ToList();
+                st.Problems = Targets.Where(r => !File.Exists(P(r)) || !m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h).ToList();
                 st.State = st.Problems.Count == 0 ? InstallState.Installed : InstallState.UpdateDetected;
                 return st;
             }
-            st.Problems = PatchTraces.Find(GameFiles.In(root));
-            st.HasOurLeftovers = IsOurDll(P("version.dll"), payload.VersionDll) || File.Exists(P(Added[1]));
-            if (st.HasOurLeftovers) st.Problems.Add("한글패치 파일(version.dll, korean_fonts)이 설치 기록 없이 남아 있음");
+            st.Problems = module.FindTraces(root);
+            st.HasOurLeftovers = IsOurProxyDll() || NonProxyAdded.Any(a => File.Exists(P(a.RelPath)));
+            if (st.HasOurLeftovers) st.Problems.Add("한글패치 파일(" + LeftoverNames() + ")이 설치 기록 없이 남아 있음");
             st.State = st.Problems.Count == 0 ? InstallState.NotInstalled : InstallState.Abnormal;
             return st;
         }
 
-        /// <summary>Delete our version.dll / korean_fonts / logs left behind without an install record.</summary>
+        /// <summary>The proxy DLL name, then the top folder (or name) of each other added file.</summary>
+        string LeftoverNames() =>
+            string.Join(", ", (module.ProxyDll != null ? new[] { module.ProxyDll.RelPath } : new string[0])
+                .Concat(NonProxyAdded.Select(a => a.RelPath.Split('\\')[0]).Distinct()));
+
+        /// <summary>Delete our added files and their byproducts left behind without an install record.</summary>
         public void RemoveLeftovers()
         {
             if (isGameRunning()) throw new GameRunningException();
             if (File.Exists(ManifestPath)) throw new InvalidOperationException("설치 기록이 있습니다. [제거]를 사용하세요.");
-            if (IsOurDll(P("version.dll"), payload.VersionDll)) { Unprotect(P("version.dll")); File.Delete(P("version.dll")); }
-            DeleteAddedFonts();
+            if (IsOurProxyDll()) { var dll = P(module.ProxyDll.RelPath); Unprotect(dll); File.Delete(dll); }
+            DeleteAddedFiles();
         }
 
-        void DeleteAddedFonts()
+        /// <summary>Delete the added files other than the proxy DLL, then the byproducts, then folders left empty.</summary>
+        void DeleteAddedFiles()
         {
-            TryDelete(P(Added[1])); TryDelete(P(Added[2])); TryDelete(P(@"korean_fonts\warm_fonts.bin"));
-            TryDeleteEmptyDir(P("korean_fonts"));
-            foreach (var log in Directory.GetFiles(root, "annokr_hook_*.log")) TryDelete(log);
+            foreach (var a in NonProxyAdded) TryDelete(P(a.RelPath));
+            foreach (var f in module.Byproducts(root)) TryDelete(f);
+            DeleteEmptyAddedDirs();
+        }
+
+        void DeleteEmptyAddedDirs()
+        {
+            foreach (var d in NonProxyAdded.Select(a => Path.GetDirectoryName(a.RelPath)).Where(d => d.Length > 0)
+                                           .Distinct().OrderByDescending(d => d.Length))
+                TryDeleteEmptyDir(P(d));
         }
 
         /// <summary>Copy src over dst (clearing read-only on dst first) and confirm the content hash.</summary>
@@ -163,17 +162,17 @@ namespace AnnoKR.Core
             bool fresh = st.State == InstallState.NotInstalled;
             Manifest old = fresh ? null : Manifest.Load(ManifestPath);
             var m = fresh ? new Manifest() : Manifest.Load(ManifestPath);
-            var dll = P("version.dll");
-            bool foreign = File.Exists(dll) && !IsOurDll(dll, payload.VersionDll);
+            var dll = module.ProxyDll != null ? P(module.ProxyDll.RelPath) : null;
+            bool foreign = dll != null && File.Exists(dll) && !IsOurProxyDll();
             if (foreign && !acceptForeignDll) throw new ForeignVersionDllException();
 
             if (st.State == InstallState.UpdateDetected)
             {
-                var traces = PatchTraces.Find(GameFiles.In(root), st.Problems);
+                var traces = module.FindTraces(root, st.Problems);
                 if (traces.Count > 0) throw new NotOriginalException(traces);
             }
             if (!fresh)
-                foreach (var rel in GameFiles.Relative.Where(r => !(st.State == InstallState.UpdateDetected && st.Problems.Contains(r))))
+                foreach (var rel in Targets.Where(r => !(st.State == InstallState.UpdateDetected && st.Problems.Contains(r))))
                     if (!File.Exists(Path.Combine(BackupDir, rel)) || Sha256(Path.Combine(BackupDir, rel)) != m.OriginalSha256[rel])
                         throw new InvalidDataException("백업 파일이 손상되었습니다: " + rel + ". 게임 파일 검사로 원본을 복구한 뒤 다시 실행하세요.");
 
@@ -186,7 +185,7 @@ namespace AnnoKR.Core
             {
                 progress?.Report("원본 백업");
                 Directory.CreateDirectory(BackupDir);
-                var toBackup = fresh ? GameFiles.Relative.ToList() : st.State == InstallState.UpdateDetected ? st.Problems : new List<string>();
+                var toBackup = fresh ? Targets.ToList() : st.State == InstallState.UpdateDetected ? st.Problems : new List<string>();
                 foreach (var rel in toBackup)
                 {
                     var b = Path.Combine(BackupDir, rel);
@@ -199,7 +198,7 @@ namespace AnnoKR.Core
                 }
                 if (foreign)
                 {
-                    var fb = Path.Combine(BackupDir, ForeignDllBackup);
+                    var fb = ForeignDllBackupPath;
                     if (File.Exists(fb)) Unprotect(fb);
                     File.Copy(dll, fb, true);
                     m.ForeignVersionDllBackedUp = true;
@@ -207,15 +206,14 @@ namespace AnnoKR.Core
 
                 progress?.Report("패치 파일 만들기");
                 if (Directory.Exists(tmp)) DeleteDir(tmp);
-                var outFiles = GameFiles.In(tmp);
-                PatchBuilder.Build(GameFiles.In(BackupDir), outFiles, payload, progress);
-                PatchBuilder.Verify(outFiles, payload);
+                module.Build(BackupDir, tmp, progress);
+                module.Verify(tmp);
 
                 progress?.Report("게임 파일 교체");
                 m.InProgress = true;
-                m.Version = payload.Version;
+                m.Version = module.DataVersion;
                 m.Save(ManifestPath);
-                foreach (var rel in GameFiles.Relative)
+                foreach (var rel in Targets)
                 {
                     BeforeReplaceHook?.Invoke(rel);
                     if (!fresh)
@@ -233,20 +231,23 @@ namespace AnnoKR.Core
                 }
 
                 progress?.Report("글꼴·보조 파일 복사");
-                Directory.CreateDirectory(P("korean_fonts"));
-                if (File.Exists(dll)) Unprotect(dll);
-                File.WriteAllBytes(dll, payload.VersionDll);
-                File.WriteAllBytes(P(Added[1]), payload.Font);
-                File.WriteAllBytes(P(Added[2]), payload.FontLicense);
-                m.AddedFiles = Added.ToList();
+                foreach (var a in module.AddedFiles)
+                {
+                    var f = P(a.RelPath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(f));
+                    if (File.Exists(f)) Unprotect(f);
+                    File.WriteAllBytes(f, a.Bytes);
+                }
+                m.AddedFiles = module.AddedFiles.Select(a => a.RelPath).ToList();
 
                 progress?.Report(StepVerify);
                 BeforeVerifyHook?.Invoke();
-                foreach (var rel in GameFiles.Relative)
+                foreach (var rel in Targets)
                     if (Sha256(P(rel)) != m.OutputSha256[rel])
                         throw new InvalidDataException("설치 확인 실패: " + rel + " 내용이 예상과 다릅니다.");
-                if (!File.ReadAllBytes(dll).SequenceEqual(payload.VersionDll) || !File.ReadAllBytes(P(Added[1])).SequenceEqual(payload.Font))
-                    throw new InvalidDataException("설치 확인 실패: version.dll 또는 글꼴 파일이 다릅니다.");
+                foreach (var a in module.AddedFiles)
+                    if (!File.ReadAllBytes(P(a.RelPath)).SequenceEqual(a.Bytes))
+                        throw new InvalidDataException("설치 확인 실패: " + a.RelPath + " 파일이 다릅니다.");
                 m.InstalledUtc = DateTime.UtcNow.ToString("o");
                 m.InProgress = false;
                 m.Save(ManifestPath);
@@ -267,9 +268,10 @@ namespace AnnoKR.Core
                 foreach (var kv in rebacked) TryCopy(kv.Value, Path.Combine(BackupDir, kv.Key));
                 if (fresh)
                 {
-                    if (m.ForeignVersionDllBackedUp) TryCopy(Path.Combine(BackupDir, ForeignDllBackup), dll);
-                    else if (IsOurDll(dll, payload.VersionDll)) TryDelete(dll);
-                    TryDelete(P(Added[1])); TryDelete(P(Added[2])); TryDeleteEmptyDir(P("korean_fonts"));
+                    if (m.ForeignVersionDllBackedUp) TryCopy(ForeignDllBackupPath, dll);
+                    else if (IsOurProxyDll()) TryDelete(dll);
+                    foreach (var a in NonProxyAdded) TryDelete(P(a.RelPath));
+                    DeleteEmptyAddedDirs();
                     TryDeleteDir(BackupDir);
                 }
                 else
@@ -293,32 +295,35 @@ namespace AnnoKR.Core
             if (!File.Exists(ManifestPath)) throw new InvalidOperationException("한글패치가 설치되어 있지 않습니다.");
             var m = Manifest.Load(ManifestPath);
             progress?.Report("백업 확인");
-            foreach (var rel in GameFiles.Relative)
+            foreach (var rel in Targets)
                 if (!File.Exists(Path.Combine(BackupDir, rel)) || Sha256(Path.Combine(BackupDir, rel)) != m.OriginalSha256[rel])
                     throw new InvalidDataException("백업 파일이 손상되었습니다: " + rel + ". 게임 파일 검사로 원본을 복구하세요.");
             var keep = new HashSet<string>();
             if (!m.InProgress)
             {
-                var changed = GameFiles.Relative.Where(r => File.Exists(P(r)) && (!m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h)).ToList();
+                var changed = Targets.Where(r => File.Exists(P(r)) && (!m.OutputSha256.TryGetValue(r, out var h) || Sha256(P(r)) != h)).ToList();
                 if (changed.Count > 0)
                 {
-                    var traces = PatchTraces.Find(GameFiles.In(root), changed);
+                    var traces = module.FindTraces(root, changed);
                     foreach (var r in changed.Where(r => !traces.Any(t => t.StartsWith(r + ":")))) keep.Add(r);
                 }
             }
             progress?.Report("원본 복원");
-            var failed = GameFiles.Relative.Where(r => !keep.Contains(r))
-                                           .Where(r => !RestoreChecked(Path.Combine(BackupDir, r), P(r), m.OriginalSha256[r])).ToList();
+            var failed = Targets.Where(r => !keep.Contains(r))
+                                .Where(r => !RestoreChecked(Path.Combine(BackupDir, r), P(r), m.OriginalSha256[r])).ToList();
             if (failed.Count > 0)
                 throw new IOException("원본으로 되돌리지 못한 파일: " + string.Join(", ", failed) + ". 게임을 종료하고 다시 시도하세요(백업은 그대로 있습니다).");
             progress?.Report("추가 파일 삭제");
-            var dll = P("version.dll");
-            if (m.ForeignVersionDllBackedUp)
+            if (module.ProxyDll != null)
             {
-                if (!File.Exists(dll) || IsOurDll(dll, payload.VersionDll)) RestoreChecked(Path.Combine(BackupDir, ForeignDllBackup), dll, null);
+                var dll = P(module.ProxyDll.RelPath);
+                if (m.ForeignVersionDllBackedUp)
+                {
+                    if (!File.Exists(dll) || IsOurProxyDll()) RestoreChecked(ForeignDllBackupPath, dll, null);
+                }
+                else if (IsOurProxyDll()) { Unprotect(dll); File.Delete(dll); }
             }
-            else if (IsOurDll(dll, payload.VersionDll)) { Unprotect(dll); File.Delete(dll); }
-            DeleteAddedFonts();
+            DeleteAddedFiles();
             TryDeleteDir(Path.Combine(root, TempDirName));
             DeleteDir(BackupDir);
         }
@@ -327,21 +332,21 @@ namespace AnnoKR.Core
         {
             Directory.CreateDirectory(outDir);
             bool installed = File.Exists(ManifestPath);
-            var input = GameFiles.In(installed ? BackupDir : root);
-            var sha = GameFiles.Relative.Where(r => File.Exists(Path.Combine(input.Root, r)))
-                                        .ToDictionary(r => r, r => Sha256(Path.Combine(input.Root, r)));
-            var edition = payload.KnownEditions.FirstOrDefault(ed => GameFiles.Relative.All(r =>
+            var input = installed ? BackupDir : root;
+            var sha = Targets.Where(r => File.Exists(Path.Combine(input, r)))
+                             .ToDictionary(r => r, r => Sha256(Path.Combine(input, r)));
+            var edition = module.KnownEditions.FirstOrDefault(ed => Targets.All(r =>
                 sha.TryGetValue(r, out var h) && ed.Files.TryGetValue(r.Replace('\\', '/'), out var k) && k == h));
             progress?.Report("원본 판정");
-            var traces = PatchTraces.Find(input);
+            var traces = module.FindTraces(input);
             BuildStats stats = null;
             if (traces.Count == 0)
             {
-                var outFiles = GameFiles.In(outDir);
-                stats = PatchBuilder.Build(input, outFiles, payload, progress);
-                PatchBuilder.Verify(outFiles, payload);
+                stats = module.Build(input, outDir, progress);
+                module.Verify(outDir);
             }
-            var report = DryRunReport.Render(root, payload.Version, stats, sha, edition, Added, traces);
+            var report = DryRunReport.Render(module.Title, root, module.DataVersion, stats, sha, edition,
+                                             module.AddedFiles.Select(a => a.RelPath), traces);
             File.WriteAllText(Path.Combine(outDir, "report.txt"), report, new System.Text.UTF8Encoding(true));
             return new DryRunResult { Ok = traces.Count == 0, Report = report };
         }

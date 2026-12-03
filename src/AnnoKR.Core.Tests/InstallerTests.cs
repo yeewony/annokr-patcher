@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using AnnoKR.Core.Games.Anno1404;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AnnoKR.Core.Tests
@@ -20,7 +21,7 @@ namespace AnnoKR.Core.Tests
         }
 
         static Installer Make(string game, Func<bool> running = null) =>
-            new Installer(game, PatchBuilderTests.MiniPayload(), running ?? (() => false));
+            new Installer(game, new Anno1404Module(PatchBuilderTests.MiniPayload()), running ?? (() => false));
 
         [TestMethod]
         public void Detect_NotInstalled()

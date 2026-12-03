@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using AnnoKR.Core.Games.Anno1404;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AnnoKR.Core.Tests
@@ -33,7 +34,7 @@ namespace AnnoKR.Core.Tests
         [TestMethod]
         public void Load_SmallZip()
         {
-            var p = Payload.Load(MakeZip(), 3);
+            var p = Payload1404.Load(MakeZip(), 3);
             Assert.AreEqual(3, p.Version);
             Assert.AreEqual("가\n나", p.Loca["data/loca/eng/txt/x.txt"]["123"]);
             Assert.AreEqual("경고", p.HeTexts["5"]);
@@ -52,7 +53,7 @@ namespace AnnoKR.Core.Tests
             var ms = new MemoryStream();
             using (var z = new ZipArchive(ms, ZipArchiveMode.Create, true)) z.CreateEntry("data/he/texts_ko.json");
             ms.Position = 0;
-            Assert.ThrowsException<InvalidDataException>(() => Payload.Load(ms, 1));
+            Assert.ThrowsException<InvalidDataException>(() => Payload1404.Load(ms, 1));
         }
     }
 }

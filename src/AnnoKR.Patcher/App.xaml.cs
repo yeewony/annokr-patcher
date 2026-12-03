@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using AnnoKR.Core;
+using AnnoKR.Core.Games.Anno1404;
 
 namespace AnnoKR.Patcher
 {
@@ -69,7 +70,7 @@ namespace AnnoKR.Patcher
                     return 1;
                 }
                 var outDir = a.Out ?? Path.Combine(Path.GetTempPath(), "AnnoKR-dryrun-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-                var inst = new Installer(game, Payload.FromEmbedded(), () => false);
+                var inst = new Installer(game, new Anno1404Module(Payload1404.FromEmbedded()), () => false);
                 var r = inst.DryRun(outDir, new Progress<string>(s => { }));
                 Console.WriteLine(r.Report);
                 Console.WriteLine("출력 폴더: " + outDir);
