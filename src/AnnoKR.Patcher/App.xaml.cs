@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows;
 using AnnoKR.Core;
 using AnnoKR.Core.Games.Anno1404;
+using AnnoKR.Core.Locate;
 
 namespace AnnoKR.Patcher
 {
@@ -63,14 +64,15 @@ namespace AnnoKR.Patcher
             if (a.Help) { Console.WriteLine(CliArgs.Usage); return 0; }
             try
             {
-                var game = a.Game ?? GameLocator.Candidates().FirstOrDefault();
-                if (!GameLocator.IsValidGameDir(game))
+                var module = new Anno1404Module(PatcherPayload.FromEmbedded().Anno1404);
+                var game = a.Game ?? GameLocator.Find(module, new WinLocatorEnv()).FirstOrDefault()?.Dir;
+                if (!module.IsValidGameDir(game))
                 {
                     Console.Error.WriteLine("게임 폴더를 찾지 못했습니다. --game <폴더>로 지정하세요.");
                     return 1;
                 }
                 var outDir = a.Out ?? Path.Combine(Path.GetTempPath(), "AnnoKR-dryrun-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-                var inst = new Installer(game, new Anno1404Module(PatcherPayload.FromEmbedded().Anno1404), () => false);
+                var inst = new Installer(game, module, () => false);
                 var r = inst.DryRun(outDir, new Progress<string>(s => { }));
                 Console.WriteLine(r.Report);
                 Console.WriteLine("출력 폴더: " + outDir);

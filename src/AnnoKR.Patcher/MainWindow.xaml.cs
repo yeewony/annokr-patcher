@@ -10,6 +10,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using AnnoKR.Core;
 using AnnoKR.Core.Games.Anno1404;
+using AnnoKR.Core.Locate;
 
 namespace AnnoKR.Patcher
 {
@@ -56,7 +57,7 @@ namespace AnnoKR.Patcher
                 Logo.Source = bmp;
             }
             catch (Exception) { Logo.Visibility = Visibility.Collapsed; }
-            game = GameLocator.Candidates().FirstOrDefault();
+            game = module == null ? null : GameLocator.Find(module, new WinLocatorEnv()).FirstOrDefault()?.Dir;
             SafeRefresh();
         }
 
@@ -100,7 +101,7 @@ namespace AnnoKR.Patcher
             InstallButton.Content = "설치";
             UninstallButton.Content = "제거";
             status = null;
-            if (module == null || !GameLocator.IsValidGameDir(game))
+            if (module == null || !module.IsValidGameDir(game))
             {
                 GamePath.Text = game ?? "찾지 못함 — [변경]으로 게임 폴더를 지정하세요";
                 GameVersion.Text = "-";
@@ -321,13 +322,21 @@ namespace AnnoKR.Patcher
             };
             if (game != null && Directory.Exists(game)) dlg.InitialDirectory = game;
             if (dlg.ShowDialog(this) != true) return;
-            var dir = Path.GetDirectoryName(dlg.FileName);
-            if (!GameLocator.IsValidGameDir(dir))
+            var env = new WinLocatorEnv();
+            var dir = GameLocator.ResolvePicked(module, Path.GetDirectoryName(dlg.FileName), env);
+            if (dir == null)
             {
                 MessageBox.Show(this, "이 폴더에는 패치할 파일(maindata, addon, ahe)이 없습니다.", "Anno 1404 한글패치");
                 return;
             }
             game = dir;
+            try
+            {
+                var settings = PatcherSettings.Load(env);
+                settings.PickedDirs[module.Id] = dir;
+                settings.Save(env.LocalAppData);
+            }
+            catch (Exception) { }   // remembering the folder is a convenience only
             SafeRefresh();
         }
 
