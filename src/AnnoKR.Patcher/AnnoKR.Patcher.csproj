@@ -5,7 +5,7 @@
     <RootNamespace>AnnoKR.Patcher</RootNamespace>
     <AssemblyName>AnnoKR-Patcher</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\anno1404.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
   </PropertyGroup>
   <!-- Development build (PatcherVersion 0) keeps the dry run (command line and the ▾ menu); release builds leave it out. -->
@@ -22,6 +22,9 @@
     <Anno1404Repo Condition="'$(Anno1404Repo)' == ''">$([System.IO.Path]::GetFullPath('$(RepoRoot)\..\anno1404kr'))</Anno1404Repo>
     <VersionDllPath Condition="'$(VersionDllPath)' == ''">$(Anno1404Repo)\native\out\version.dll</VersionDllPath>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\**" />
+  </ItemGroup>
   <ItemGroup>
     <AssemblyMetadata Include="PatcherVersion" Value="$(PatcherVersion)" />
   </ItemGroup>
