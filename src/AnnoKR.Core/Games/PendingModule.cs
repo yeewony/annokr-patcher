@@ -32,6 +32,7 @@ namespace AnnoKR.Core.Games
         public int DataVersion => 0;
         public IReadOnlyList<AddedFile> AddedFiles => new AddedFile[0];
         public AddedFile ProxyDll => null;
+        public string[] OtherEditionExes => new string[0];
         public IReadOnlyList<KnownEdition> KnownEditions => new KnownEdition[0];
 
         public bool IsValidGameDir(string dir) =>

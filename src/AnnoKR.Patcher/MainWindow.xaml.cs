@@ -108,10 +108,9 @@ namespace AnnoKR.Patcher
                 rows.Add(row);
             }
             GameList.ItemsSource = rows;
-            GameList.SelectedItem = rows.FirstOrDefault(r => r.Module.Id == select)
-                                    ?? rows.FirstOrDefault(r => r.Chosen != null)
-                                    ?? rows.FirstOrDefault(r => r.Module.Id == "anno1404")
-                                    ?? rows.FirstOrDefault();
+            var first = GameCatalog.InitialGame(rows.Select(r => r.Module).ToList(),
+                                                m => rows.First(r => r.Module == m).Chosen != null, select);
+            GameList.SelectedItem = rows.FirstOrDefault(r => r.Module == first);
         }
 
         // ---- state ----
@@ -473,12 +472,16 @@ namespace AnnoKR.Patcher
 
         void Admin_Click(object sender, RoutedEventArgs e)
         {
+            // The elevated copy checks the single-instance mutex at start, so let go of it first; take it back if
+            // the copy did not start (UAC cancelled).
+            var app = (App)Application.Current;
+            app.ReleaseSingleInstance();
             try
             {
                 Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName) { UseShellExecute = true, Verb = "runas" });
-                Application.Current.Shutdown();
+                app.Shutdown();
             }
-            catch (Exception) { }
+            catch (Exception) { app.AcquireSingleInstance(); }
         }
 
         // ---- game folder ----
@@ -514,7 +517,7 @@ namespace AnnoKR.Patcher
             var dlg = new Microsoft.Win32.OpenFileDialog
             {
                 Title = m.Title + " 폴더의 " + exe + " 파일을 고르세요",
-                Filter = m.Title + "|" + exe,
+                Filter = GameLocator.PickFilter(m),
                 CheckFileExists = true,
             };
             if (row.Chosen != null && Directory.Exists(row.Chosen.Dir)) dlg.InitialDirectory = row.Chosen.Dir;

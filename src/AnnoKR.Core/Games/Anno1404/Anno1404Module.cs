@@ -73,12 +73,15 @@ namespace AnnoKR.Core.Games.Anno1404
 
         public List<string> FindTraces(string root, ICollection<string> only = null) => PatchTraces.Find(GameFiles.In(root), only);
 
+        const string OriginalExe = "Anno4.exe";
+        public string[] OtherEditionExes => new[] { OriginalExe };
+
         /// <summary>Anno 1404 original (Anno4.exe, no Anno1404Addon.exe) is not the History Edition this patch is made for.</summary>
         public string UnsupportedEdition(string dir)
         {
             try
             {
-                if (File.Exists(Path.Combine(dir, "Anno4.exe")) && !File.Exists(Path.Combine(dir, RequiredExe)))
+                if (File.Exists(Path.Combine(dir, OriginalExe)) && !File.Exists(Path.Combine(dir, RequiredExe)))
                     return "History Edition만 지원합니다.";
             }
             catch (Exception) { }

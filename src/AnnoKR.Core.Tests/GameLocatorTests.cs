@@ -56,6 +56,7 @@ namespace AnnoKR.Core.Tests
             public int? UbisoftInstallId { get; set; }
             public bool IsValidGameDir(string dir) => !string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, RequiredExe));
             public string UnsupportedEdition(string dir) => Unsupported(dir);
+            public string[] OtherEditionExes => new string[0];
 
             public string Title => throw new NotImplementedException();
             public string EditionLabel => throw new NotImplementedException();

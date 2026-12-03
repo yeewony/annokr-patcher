@@ -3,6 +3,7 @@ using System.IO;
 using AnnoKR.Core.Games;
 using System.Linq;
 using AnnoKR.Core.Games.Anno1404;
+using AnnoKR.Core.Locate;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AnnoKR.Core.Tests
@@ -22,6 +23,33 @@ namespace AnnoKR.Core.Tests
             CollectionAssert.AreEquivalent(new[] { "version.dll", @"korean_fonts\GowunDodum-Regular.ttf", @"korean_fonts\GowunDodum-OFL.txt" },
                                            m.AddedFiles.Select(a => a.RelPath).ToArray());
             Assert.AreEqual("version.dll", m.ProxyDll.RelPath);
+        }
+
+        [TestMethod]
+        public void PickFilter_1404_AlsoAcceptsOriginalEditionExe()
+        {
+            var all = GameCatalog.All(new PatcherPayload { Anno1404 = TestPayload.Mini() });
+            Assert.AreEqual("Anno 1404|Anno1404Addon.exe;Anno4.exe", GameLocator.PickFilter(all[0]));
+            Assert.AreEqual("Anno 2070|Anno5.exe", GameLocator.PickFilter(all[1]));
+            Assert.AreEqual("Anno 2205|Anno2205.exe", GameLocator.PickFilter(all[2]));
+        }
+
+        [TestMethod]
+        public void InitialGame_SelectThenReadyAndFoundThen1404()
+        {
+            var ready = GameCatalog.All(new PatcherPayload { Anno1404 = TestPayload.Mini() });
+            var pending = GameCatalog.All(new PatcherPayload());
+            Func<IGameModule, bool> none = m => false, all = m => true;
+            Func<IGameModule, bool> only2070 = m => m.Id == "anno2070";
+            // --select wins.
+            Assert.AreEqual("anno2205", GameCatalog.InitialGame(ready, all, "anno2205").Id);
+            // A found but not ready game is not picked over 1404.
+            Assert.AreEqual("anno1404", GameCatalog.InitialGame(ready, only2070, null).Id);
+            Assert.AreEqual("anno1404", GameCatalog.InitialGame(pending, only2070, null).Id);
+            // Ready and found.
+            Assert.AreEqual("anno1404", GameCatalog.InitialGame(ready, all, null).Id);
+            // Nothing found.
+            Assert.AreEqual("anno1404", GameCatalog.InitialGame(ready, none, "nope").Id);
         }
 
         [TestMethod]

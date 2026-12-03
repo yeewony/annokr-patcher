@@ -14,7 +14,7 @@
 
 1. 배포 사이트에서 `AnnoKR-Patcher.exe`를 받습니다.
 2. 게임을 끈 상태에서 실행합니다. 게임 목록에서 Anno 1404를 고릅니다.
-3. 게임 폴더는 Ubisoft Connect, Steam 등에서 알아서 찾습니다. 찾지 못했거나 다른 폴더를 쓰려면 **[변경]**을 눌러 직접 고릅니다.
+3. 게임 폴더는 Ubisoft Connect, Steam 등에서 알아서 찾습니다. 찾지 못하면 **[폴더 선택]**, 다른 폴더로 바꾸려면 **[변경]**을 눌러 직접 고릅니다.
 4. **[설치]**를 누릅니다.
 5. 게임 언어를 **English**로 맞춥니다. 한글은 영어 문장 자리에 들어갑니다.
 
@@ -44,14 +44,14 @@
 sh build.sh N
 ```
 
-N은 패처 버전(정수)이다. 배포용은 1 이상, 0은 개발 빌드다. 결과는 `src/AnnoKR.Patcher/bin/Release/net48/AnnoKR-Patcher.exe`에 나온다. 테스트는 `dotnet test AnnoKR.sln`.
+N은 패처 버전(정수)입니다. 배포용은 1 이상, 0은 개발 빌드입니다. 결과는 `src/AnnoKR.Patcher/bin/Release/net48/AnnoKR-Patcher.exe`에 나옵니다. 테스트는 `dotnet test AnnoKR.sln`으로 돌립니다.
 
-화면용 그림(`src/AnnoKR.Patcher/Assets/<게임>/icon.png`, `hero.jpg`, `logo.png`)은 사이트 저장소(`annokr-site/public`)와 `games/shared-ui/mockup/img`에서 그대로 복사한 것이다. 사이트의 그림이 바뀌면 다시 복사해야 한다. 글꼴 프리텐다드(SIL OFL 1.1, `Assets/fonts/OFL.txt`)도 함께 들어 있다.
+화면용 그림(`src/AnnoKR.Patcher/Assets/<게임>/icon.png`, `hero.jpg`, `logo.png`)은 사이트 저장소(`annokr-site/public`)와 `games/shared-ui/mockup/img`에서 그대로 복사한 것입니다. 사이트의 그림이 바뀌면 다시 복사해야 합니다. 글꼴 프리텐다드(SIL OFL 1.1, `Assets/fonts/OFL.txt`)도 함께 들어 있습니다.
 
-사이트 주소(`src/AnnoKR.Patcher/SiteLinks.cs`의 `Home`)는 자리값 `https://annokr.vercel.app`이다. 주소가 정해지면 바꾼다. 번역 오류 제보는 `Home + "/report?game=<게임 ID>"`로 연다.
+사이트 주소(`src/AnnoKR.Patcher/SiteLinks.cs`의 `Home`)는 자리값 `https://annokr.vercel.app`입니다. 주소가 정해지면 바꿉니다. 번역 오류 제보는 `Home + "/report?game=<게임 ID>"`로 엽니다.
 
-개발 빌드(`sh build.sh 0`)에서만 되는 명령줄:
+개발 빌드(`sh build.sh 0`)에서만 쓸 수 있는 명령줄은 다음과 같습니다.
 
-- `AnnoKR-Patcher.exe --dry-run --title anno1404 [--game <폴더>] [--out <폴더>]`: 게임 파일을 바꾸지 않고 패치를 만들어 보고서(`report.txt`)를 쓴다.
-- `AnnoKR-Patcher.exe --locate`: 찾은 게임 폴더를 `게임 ID<TAB>출처<TAB>폴더`로 한 줄씩 쓴다.
-- `AnnoKR-Patcher.exe --select anno2070`: 창을 열 때 그 게임을 먼저 고른다(화면 확인용).
+- `AnnoKR-Patcher.exe --dry-run --title anno1404 [--game <폴더>] [--out <폴더>]`: 게임 파일을 바꾸지 않고 패치를 만들어 보고서(`report.txt`)를 씁니다.
+- `AnnoKR-Patcher.exe --locate`: 찾은 게임 폴더를 `게임 ID<TAB>출처<TAB>폴더`로 한 줄씩 씁니다. 지원하지 않는 판(예: History Edition이 아닌 1404)의 폴더면 넷째 칸에 그 안내(`History Edition만 지원합니다.`)를 덧붙입니다.
+- `AnnoKR-Patcher.exe --select anno2070`: 창을 열 때 그 게임을 먼저 고릅니다(화면 확인용).

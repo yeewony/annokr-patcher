@@ -13,7 +13,7 @@ namespace AnnoKR.Patcher
     public partial class App : Application
     {
         const string Caption = "아노 한글패치";
-        Mutex single;
+        Mutex single, single1404;
 
         [DllImport("kernel32.dll")] static extern bool AttachConsole(int pid);
 
@@ -42,8 +42,7 @@ namespace AnnoKR.Patcher
             }
             select = args.Select;
 #endif
-            single = new Mutex(true, "AnnoKRPatcher", out bool first);
-            if (!first)
+            if (!AcquireSingleInstance())
             {
                 MessageBox.Show("한글패치 창이 이미 열려 있습니다.", Caption);
                 Shutdown(0);
@@ -116,9 +115,34 @@ namespace AnnoKR.Patcher
         }
 #endif
 
+        /// <summary>One window at a time, also against the old 1404 installer (v1, v2), which used its own mutex name.</summary>
+        internal bool AcquireSingleInstance()
+        {
+            single = new Mutex(true, "AnnoKRPatcher", out bool first);
+            single1404 = new Mutex(true, "AnnoKR1404Patcher", out bool first1404);
+            if (first && first1404) return true;
+            ReleaseSingleInstance();
+            return false;
+        }
+
+        /// <summary>Let go of the single-instance mutexes (before starting the elevated copy of this exe).</summary>
+        internal void ReleaseSingleInstance()
+        {
+            Release(ref single);
+            Release(ref single1404);
+        }
+
+        static void Release(ref Mutex m)
+        {
+            if (m == null) return;
+            try { m.ReleaseMutex(); } catch (ApplicationException) { }   // not owned (another window had it)
+            m.Dispose();
+            m = null;
+        }
+
         protected override void OnExit(ExitEventArgs e)
         {
-            single?.Dispose();
+            ReleaseSingleInstance();
             base.OnExit(e);
         }
     }

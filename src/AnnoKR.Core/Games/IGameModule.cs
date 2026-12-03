@@ -44,5 +44,8 @@ namespace AnnoKR.Core.Games
         List<string> FindTraces(string root, ICollection<string> only = null);
         /// <summary>Notice text when the game matches but the patch does not fit this edition, else null.</summary>
         string UnsupportedEdition(string dir);
+        /// <summary>File names of other editions' exes that UnsupportedEdition recognizes. The folder dialog accepts
+        /// them too, so picking such a folder shows that notice.</summary>
+        string[] OtherEditionExes { get; }
     }
 }

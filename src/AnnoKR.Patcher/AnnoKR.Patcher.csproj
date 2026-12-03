@@ -24,6 +24,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\**" />
+    <!-- MinHook (inside version.dll) BSD-2 notice travels with the binary. Not part of the payload: install output stays the same. -->
+    <Resource Include="$(RepoRoot)\licenses\MinHook-LICENSE.txt" Link="licenses\MinHook-LICENSE.txt" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyMetadata Include="PatcherVersion" Value="$(PatcherVersion)" />

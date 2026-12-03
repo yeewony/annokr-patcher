@@ -14,7 +14,7 @@
 
 ## 코드
 
-- **MinHook** 1.3.4 — Copyright (C) 2009-2017 Tsuda Kageyu. BSD 2-Clause.
+- **MinHook** 1.3.4 — Copyright (C) 2009-2017 Tsuda Kageyu. BSD 2-Clause. 1404용 `version.dll` 안에 들어 있습니다. 라이선스 원문: [licenses/MinHook-LICENSE.txt](licenses/MinHook-LICENSE.txt)(패처 exe 안에도 함께 들어 있습니다).
 
 ## 상표
 

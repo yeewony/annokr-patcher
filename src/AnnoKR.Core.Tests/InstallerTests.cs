@@ -375,6 +375,7 @@ namespace AnnoKR.Core.Tests
             public void Verify(string outputRoot) => m.Verify(outputRoot);
             public List<string> FindTraces(string root, ICollection<string> only = null) => m.FindTraces(root, only);
             public string UnsupportedEdition(string dir) => m.UnsupportedEdition(dir);
+            public string[] OtherEditionExes => m.OtherEditionExes;
         }
 
         [TestMethod]

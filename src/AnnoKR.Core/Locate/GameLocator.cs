@@ -188,6 +188,10 @@ namespace AnnoKR.Core.Locate
             catch (Exception) { return null; }
         }
 
+        /// <summary>OpenFileDialog filter for picking the game folder: the required exe and other editions' exes.</summary>
+        public static string PickFilter(IGameModule m) =>
+            m.Title + "|" + string.Join(";", new[] { Path.GetFileName(m.RequiredExe) }.Concat(m.OtherEditionExes));
+
         /// <summary>The game root for a folder the user picked: itself, 1-2 levels up (Bin\Win64), then 1 level down. Null if none fits.</summary>
         public static string ResolvePicked(IGameModule m, string picked, ILocatorEnv env)
         {
