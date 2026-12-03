@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:AnnoKR.Patcher"
-        Title="아노 한글패치" Width="960" Height="560" ResizeMode="CanMinimize"
+        Title="아노 한글패치" Width="960" Height="566" ResizeMode="CanMinimize"
         WindowStyle="None" WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource Ink}"
         Background="{StaticResource Bg}" TextOptions.TextFormattingMode="Display">
@@ -17,12 +17,12 @@
         </LinearGradientBrush>
     </Window.Resources>
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="34" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="0" />
+        <WindowChrome CaptionHeight="40" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="0" />
     </WindowChrome.WindowChrome>
     <Border BorderBrush="Black" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="34" />
+                <RowDefinition Height="40" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="34" />
             </Grid.RowDefinitions>
@@ -35,8 +35,11 @@
                         <Button x:Name="CloseButton" Style="{StaticResource CaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="닫기" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                        <TextBlock Text="ANNO" FontWeight="Bold" />
-                        <TextBlock Text="한글패치" Foreground="{StaticResource Dim}" Margin="8,0,0,0" />
+                        <Image Source="/Assets/brand/anno-wordmark.png" Height="18" Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
+                        <Border Width="1" Height="14" Background="{StaticResource Line}" Margin="10,0" VerticalAlignment="Center" />
+                        <TextBlock Text="한글패치" FontFamily="{StaticResource UiFontSemi}" FontSize="13"
+                                   Foreground="{StaticResource Dim}" VerticalAlignment="Center" />
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -48,9 +51,15 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- game list -->
-                <Border Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="8,12">
-                    <ListBox x:Name="GameList" Style="{StaticResource GameList}" ItemContainerStyle="{StaticResource GameRow}"
-                             SelectionChanged="GameList_SelectionChanged" />
+                <Border Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="8,14,8,12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="게임" FontFamily="{StaticResource UiFontSemi}" FontSize="11.5"
+                                   Foreground="{StaticResource Dim}" Margin="12,0,0,8" />
+                        <local:KeepAllText DockPanel.Dock="Bottom" Text="Ubisoft와 관련이 없는 비공식 팬 프로젝트입니다." TextElement.FontSize="11" LineHeight="16"
+                                           TextElement.Foreground="{StaticResource Dim}" Opacity="0.7" Margin="12,0,10,0" />
+                        <ListBox x:Name="GameList" Style="{StaticResource GameList}" ItemContainerStyle="{StaticResource GameRow}"
+                                 SelectionChanged="GameList_SelectionChanged" />
+                    </DockPanel>
                 </Border>
 
                 <!-- selected game -->
@@ -67,7 +76,7 @@
                         </Rectangle.Fill>
                     </Rectangle>
 
-                    <StackPanel Margin="40,34,0,0" Width="480" HorizontalAlignment="Left">
+                    <StackPanel Margin="44,46,0,0" Width="480" HorizontalAlignment="Left">
                         <local:TextPanel x:Name="Edition" Orientation="Horizontal" />
                         <Image x:Name="Logo" Height="110" Margin="-8,6,0,2" MaxWidth="340" HorizontalAlignment="Left" Stretch="Uniform"
                                RenderOptions.BitmapScalingMode="HighQuality" />
