@@ -43,6 +43,43 @@ namespace AnnoKR.Core.Ui
             }
         }
 
+        /// <summary>What to show right after an action finished: <paramref name="after"/> is the view of the new state.
+        /// Install/Update/Reinstall put a done sentence before the installed hint; Uninstall/Recover and CleanLeftovers
+        /// replace the hint (the not-installed hint talks about a backup that no longer exists).</summary>
+        public static GameView Finished(GameAction a, GameView after)
+        {
+            if (after == null) throw new ArgumentNullException("after");
+            var v = new GameView
+            {
+                Dot = after.Dot,
+                StateText = after.StateText,
+                Primary = after.Primary,
+                Secondary = after.Secondary,
+                Hint = after.Hint,
+                HintSub = after.HintSub,
+            };
+            switch (a)
+            {
+                case GameAction.Install:
+                case GameAction.Reinstall:
+                    v.Hint = "설치를 마쳤습니다. " + after.Hint;
+                    break;
+                case GameAction.Update:
+                    v.Hint = "업데이트를 마쳤습니다. " + after.Hint;
+                    break;
+                case GameAction.Uninstall:
+                case GameAction.Recover:
+                    v.Hint = "제거를 마쳤습니다. 게임 파일이 원래대로 돌아왔습니다.";
+                    v.HintSub = null;
+                    break;
+                case GameAction.CleanLeftovers:
+                    v.Hint = "남은 파일을 정리했습니다.";
+                    v.HintSub = null;
+                    break;
+            }
+            return v;
+        }
+
         /// <param name="gameDir">null when the game was not found.</param>
         /// <param name="st">null when gameDir is null.</param>
         public static GameView Present(IGameModule m, string gameDir, Status st)

@@ -262,20 +262,19 @@ namespace AnnoKR.Patcher
             ChangeLink.Text = row.Candidates.Count >= 2 ? "변경 ▾" : "변경";
         }
 
-        /// <param name="doneMessage">Sentence put before the hint after an operation finished, or null.</param>
-        void ShowSelected(string doneMessage = null)
+        /// <param name="finished">The action that just finished (its done sentence is shown), or null.</param>
+        void ShowSelected(GameAction? finished = null)
         {
             var row = Current;
             if (row == null) return;
             ShowFolder(row);
             if (row.Error != null) { operation = "상태 확인"; ShowError(row.Error); return; }
-            var v = row.View;
+            var v = finished.HasValue ? StatusPresenter.Finished(finished.Value, row.View) : row.View;
             SetState(v.StateText, DotBrush(v.Dot));
             SetButton(PrimaryButton, v.PrimaryLabel);
             SetButton(SecondaryButton, v.SecondaryLabel);
-            HintText.Text = doneMessage == null ? v.Hint ?? "" : doneMessage + " " + v.Hint;
-            HintSubText.Text = v.HintSub ?? "";
-            HintSubText.Visibility = v.HintSub == null ? Visibility.Collapsed : Visibility.Visible;
+            HintText.Text = v.Hint;
+            HintSubText.Text = v.HintSub;
 #if DEVBUILD
             MoreButton.Visibility = row.Module.Ready && row.Chosen != null && row.Chosen.Unsupported == null ? Visibility.Visible : Visibility.Collapsed;
 #endif
@@ -343,7 +342,7 @@ namespace AnnoKR.Patcher
             bool accept = acceptForeign;
             await Run(row, title, new[] { "원본 백업", "패치 파일 만들기", "게임 파일 교체", "글꼴·보조 파일 복사", Installer.StepVerify },
                       p => inst.Install(p, accept), null,
-                      a == GameAction.Update ? "업데이트를 마쳤습니다." : "설치를 마쳤습니다.");
+                      a);
         }
 
         async Task Uninstall(bool recover)
@@ -354,7 +353,7 @@ namespace AnnoKR.Patcher
             operation = "제거";
             await Run(row, recover ? "복구하는 중…" : "제거하는 중…", new[] { "백업 확인", "원본 복원", "추가 파일 삭제" },
                       p => inst.Uninstall(p), null,
-                      recover ? "원래 게임 파일로 되돌렸습니다." : "제거를 마쳤습니다.");
+                      recover ? GameAction.Recover : GameAction.Uninstall);
         }
 
         async Task CleanLeftovers()
@@ -364,7 +363,7 @@ namespace AnnoKR.Patcher
             var inst = MakeInstaller(row);
             operation = "정리";
             await Run(row, "정리하는 중…", new[] { "남은 한글패치 파일 삭제" }, p => inst.RemoveLeftovers(), null,
-                      "남은 파일을 정리했습니다.");
+                      GameAction.CleanLeftovers);
         }
 
         void More_Click(object sender, RoutedEventArgs e)
@@ -383,12 +382,11 @@ namespace AnnoKR.Patcher
             var source = row.Chosen.Source;
             operation = "시험 실행";
             await Run(row, "시험 실행 중…", new[] { "원본 판정", "패치 파일 만들기 (임시 폴더)" },
-                      p => inst.DryRun(outDir, p, source), m => 1,
-                      "시험 실행 보고서를 만들었습니다. 문제를 제보할 때 이 파일을 첨부해 주세요.");
+                      p => inst.DryRun(outDir, p, source), m => 1, null);
             if (!busy && ErrorPanel.Visibility != Visibility.Visible)
             {
+                HintText.Text = "시험 실행 보고서를 만들었습니다. 문제를 제보할 때 이 파일을 첨부해 주세요.";
                 HintSubText.Text = Path.Combine(outDir, "report.txt");
-                HintSubText.Visibility = Visibility.Visible;
                 try { Process.Start("explorer.exe", "\"" + outDir + "\""); } catch (Exception) { }
             }
         }
@@ -397,7 +395,7 @@ namespace AnnoKR.Patcher
 
         /// <param name="names">Step names; a progress message equal to a name makes that step active.</param>
         /// <param name="otherStep">Step for any other message (null = stay); other messages are shown after the active step's name.</param>
-        async Task Run(GameRow row, string title, string[] names, Action<IProgress<string>> work, Func<string, int> otherStep, string doneMessage)
+        async Task Run(GameRow row, string title, string[] names, Action<IProgress<string>> work, Func<string, int> otherStep, GameAction? finished)
         {
             busy = true;
             CloseButton.IsEnabled = false;
@@ -427,7 +425,7 @@ namespace AnnoKR.Patcher
             Evaluate(row);
             if (failed != null) { ShowFolder(row); ShowError(failed); return; }
             Mark(stepNames.Length, null);
-            ShowSelected(doneMessage);
+            ShowSelected(finished);
         }
 
         void Mark(int active, string detail)

@@ -181,5 +181,43 @@ namespace AnnoKR.Core.Tests
             var v = StatusPresenter.Present(Ready(2), c, St(InstallState.NotInstalled));
             Assert.AreEqual(GameAction.Install, v.Primary);
         }
+
+        static GameView InstalledView() => StatusPresenter.Present(Ready(2), Dir, St(InstallState.Installed, 2));
+
+        [TestMethod]
+        public void Finished_Install_PrefixesInstalledHint()
+        {
+            var before = InstalledView();
+            var v = StatusPresenter.Finished(GameAction.Install, before);
+            Assert.AreEqual("설치를 마쳤습니다. " + before.Hint, v.Hint);
+            Assert.AreEqual(before.HintSub, v.HintSub);
+            Assert.AreEqual(before.StateText, v.StateText);
+            Assert.AreEqual(before.Primary, v.Primary);
+            Assert.AreEqual("업데이트를 마쳤습니다. " + before.Hint, StatusPresenter.Finished(GameAction.Update, before).Hint);
+            Assert.AreEqual("설치를 마쳤습니다. " + before.Hint, StatusPresenter.Finished(GameAction.Reinstall, before).Hint);
+        }
+
+        [TestMethod]
+        public void Finished_UninstallAndRecover_ReplaceHint()
+        {
+            var after = StatusPresenter.Present(Ready(2), Dir, St(InstallState.NotInstalled));
+            foreach (var a in new[] { GameAction.Uninstall, GameAction.Recover })
+            {
+                var v = StatusPresenter.Finished(a, after);
+                Assert.AreEqual("제거를 마쳤습니다. 게임 파일이 원래대로 돌아왔습니다.", v.Hint);
+                Assert.IsNull(v.HintSub);
+                Assert.AreEqual(after.StateText, v.StateText);
+                Assert.AreEqual(GameAction.Install, v.Primary);
+            }
+        }
+
+        [TestMethod]
+        public void Finished_CleanLeftovers_OnlyThatSentence()
+        {
+            var after = StatusPresenter.Present(Ready(2), Dir, St(InstallState.NotInstalled));
+            var v = StatusPresenter.Finished(GameAction.CleanLeftovers, after);
+            Assert.AreEqual("남은 파일을 정리했습니다.", v.Hint);
+            Assert.IsNull(v.HintSub);
+        }
     }
 }
