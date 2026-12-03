@@ -19,7 +19,7 @@ namespace AnnoKR.Patcher
         {
             base.OnStartup(e);
 #if DEVBUILD
-            // Dry run (--dry-run) exists only in development builds (PatchVersion 0); release builds open the window.
+            // Dry run (--dry-run) exists only in development builds (PatcherVersion 0); release builds open the window.
             CliArgs args;
             try { args = CliArgs.Parse(e.Args); }
             catch (ArgumentException ex)
@@ -70,7 +70,7 @@ namespace AnnoKR.Patcher
                     return 1;
                 }
                 var outDir = a.Out ?? Path.Combine(Path.GetTempPath(), "AnnoKR-dryrun-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-                var inst = new Installer(game, new Anno1404Module(Payload1404.FromEmbedded()), () => false);
+                var inst = new Installer(game, new Anno1404Module(PatcherPayload.FromEmbedded().Anno1404), () => false);
                 var r = inst.DryRun(outDir, new Progress<string>(s => { }));
                 Console.WriteLine(r.Report);
                 Console.WriteLine("출력 폴더: " + outDir);

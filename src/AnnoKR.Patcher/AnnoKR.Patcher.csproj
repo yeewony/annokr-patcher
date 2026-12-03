@@ -23,25 +23,28 @@
     <VersionDllPath Condition="'$(VersionDllPath)' == ''">$(Anno1404Repo)\native\out\version.dll</VersionDllPath>
   </PropertyGroup>
   <ItemGroup>
-    <AssemblyMetadata Include="PatchVersion" Value="$(PatcherVersion)" />
+    <AssemblyMetadata Include="PatcherVersion" Value="$(PatcherVersion)" />
   </ItemGroup>
 
-  <!-- Pack data/, fonts/, the logo and version.dll into payload.zip and embed it (one exe, nothing beside it). -->
+  <!-- Pack each game's folder (games/<id>/data, fonts, native, assets, version.txt) into payload.zip and embed it (one exe, nothing beside it). -->
   <Target Name="AnnoKRPayload" BeforeTargets="BeforeBuild">
     <PropertyGroup>
       <PayloadDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)payload\</PayloadDir>
       <PayloadZip>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)payload.zip</PayloadZip>
+      <Game1404Dir>$(PayloadDir)games\anno1404\</Game1404Dir>
     </PropertyGroup>
     <Error Condition="!Exists('$(VersionDllPath)')" Text="version.dll not found at $(VersionDllPath). Run anno1404kr/native/build.sh first." />
+    <Error Condition="!Exists('$(Anno1404Repo)\data\version.txt')" Text="$(Anno1404Repo)\data\version.txt not found (data version of the 1404 translation)." />
     <ItemGroup>
-      <PayloadData Include="$(Anno1404Repo)\data\**\*" Exclude="$(Anno1404Repo)\data\fonts\**" />
+      <PayloadData Include="$(Anno1404Repo)\data\**\*" Exclude="$(Anno1404Repo)\data\fonts\**;$(Anno1404Repo)\data\version.txt" />
       <PayloadFonts Include="$(Anno1404Repo)\data\fonts\*" />
     </ItemGroup>
     <RemoveDir Directories="$(PayloadDir)" />
-    <Copy SourceFiles="@(PayloadData)" DestinationFiles="@(PayloadData->'$(PayloadDir)data\%(RecursiveDir)%(Filename)%(Extension)')" />
-    <Copy SourceFiles="@(PayloadFonts)" DestinationFolder="$(PayloadDir)fonts" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\Assets\anno1404_logo.png" DestinationFolder="$(PayloadDir)assets" />
-    <Copy SourceFiles="$(VersionDllPath)" DestinationFolder="$(PayloadDir)native" />
+    <Copy SourceFiles="@(PayloadData)" DestinationFiles="@(PayloadData->'$(Game1404Dir)data\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(PayloadFonts)" DestinationFolder="$(Game1404Dir)fonts" />
+    <Copy SourceFiles="$(Anno1404Repo)\data\version.txt" DestinationFolder="$(Game1404Dir)" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\Assets\anno1404_logo.png" DestinationFolder="$(Game1404Dir)assets" />
+    <Copy SourceFiles="$(VersionDllPath)" DestinationFolder="$(Game1404Dir)native" />
     <ZipDirectory SourceDirectory="$(PayloadDir)" DestinationFile="$(PayloadZip)" Overwrite="true" />
     <ItemGroup>
       <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />

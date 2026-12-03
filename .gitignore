@@ -9,6 +9,9 @@
 !/AnnoKR.sln
 !/Directory.Build.props
 !/build.sh
+!/games/
+!/games/**/
+!/games/*/payload.sha256
 !/src/
 !/src/**/
 !/src/**/*.cs

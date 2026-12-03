@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.Serialization;
 using System.Text;
 using AnnoKR.Core.Games;
@@ -15,7 +13,7 @@ namespace AnnoKR.Core.Games.Anno1404
         [DataMember(Name = "editions")] public List<KnownEdition> Editions = null;
     }
 
-    /// <summary>Everything the patcher ships, read from payload.zip (built from the public repo at compile time):
+    /// <summary>Everything the patcher ships, read from the games/anno1404/ part of payload.zip (built from the public repo at compile time):
     /// data/loca/&lt;RDA entry&gt;.tsv, data/he/texts_ko.json, data/known_hashes.json, fonts/, native/version.dll,
     /// assets/anno1404_logo.png (optional).</summary>
     public class Payload1404
@@ -26,20 +24,12 @@ namespace AnnoKR.Core.Games.Anno1404
         public byte[] Font, FontLicense, VersionDll, Logo;
         public List<KnownEdition> KnownEditions;
 
-        public const string ResourceName = "payload.zip";
+        /// <summary>Folder of this game inside the patcher's payload.zip.</summary>
+        public const string ZipFolder = "games/anno1404/";
 
-        public static Payload1404 Load(Stream zip, int version)
+        /// <summary>Builds the payload from the zip's files; keys are paths relative to <see cref="ZipFolder"/>.</summary>
+        public static Payload1404 FromFiles(Dictionary<string, byte[]> files, int version)
         {
-            var files = new Dictionary<string, byte[]>();
-            using (var z = new ZipArchive(zip, ZipArchiveMode.Read, true))
-                foreach (var e in z.Entries.Where(e => e.Length > 0 || !e.FullName.EndsWith("/")))
-                    using (var s = e.Open())
-                    using (var ms = new MemoryStream())
-                    {
-                        s.CopyTo(ms);
-                        files[e.FullName.Replace('\\', '/')] = ms.ToArray();
-                    }
-
             byte[] Need(string name)
             {
                 if (!files.TryGetValue(name, out var b)) throw new InvalidDataException("payload: missing " + name);
@@ -59,16 +49,6 @@ namespace AnnoKR.Core.Games.Anno1404
             p.HeTexts = Json.Read<Dictionary<string, string>>(Need("data/he/texts_ko.json"));
             p.KnownEditions = Json.Read<KnownHashesFile>(Need("data/known_hashes.json")).Editions ?? new List<KnownEdition>();
             return p;
-        }
-
-        /// <summary>Payload embedded in the running exe; version from the PatchVersion assembly metadata.</summary>
-        public static Payload1404 FromEmbedded()
-        {
-            var asm = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
-            var s = asm.GetManifestResourceStream(ResourceName) ?? throw new InvalidDataException("payload.zip resource missing");
-            var meta = asm.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "PatchVersion");
-            int.TryParse(meta?.Value, out int v);
-            using (s) return Load(s, v);
         }
     }
 }

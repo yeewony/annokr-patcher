@@ -39,9 +39,9 @@ namespace AnnoKR.Patcher
         public MainWindow()
         {
             InitializeComponent();
-            payload = Payload1404.FromEmbedded();
-            module = new Anno1404Module(payload);
-            VersionText.Text = "v" + payload.Version;
+            payload = PatcherPayload.FromEmbedded().Anno1404;
+            module = payload == null ? null : new Anno1404Module(payload);
+            VersionText.Text = payload == null ? "" : "v" + payload.Version;
 #if !DEVBUILD
             MoreButton.Visibility = Visibility.Collapsed;   // dry run is a development-build tool
 #endif
@@ -69,7 +69,7 @@ namespace AnnoKR.Patcher
         static bool GameRunning() =>
             Process.GetProcessesByName("Anno1404Addon").Any() || Process.GetProcessesByName("Anno1404").Any();
 
-        Installer MakeInstaller() => new Installer(game, module, GameRunning);
+        Installer MakeInstaller() => new Installer(game, module, GameRunning, PatcherPayload.PatcherVersion);
 
         void ShowPanel(UIElement panel)
         {
@@ -100,7 +100,7 @@ namespace AnnoKR.Patcher
             InstallButton.Content = "설치";
             UninstallButton.Content = "제거";
             status = null;
-            if (!GameLocator.IsValidGameDir(game))
+            if (module == null || !GameLocator.IsValidGameDir(game))
             {
                 GamePath.Text = game ?? "찾지 못함 — [변경]으로 게임 폴더를 지정하세요";
                 GameVersion.Text = "-";
