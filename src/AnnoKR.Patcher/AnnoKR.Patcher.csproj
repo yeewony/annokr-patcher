@@ -29,7 +29,7 @@
     <AssemblyMetadata Include="PatcherVersion" Value="$(PatcherVersion)" />
   </ItemGroup>
 
-  <!-- Pack each game's folder (games/<id>/data, fonts, native, assets, version.txt) into payload.zip and embed it (one exe, nothing beside it). -->
+  <!-- Pack each game's folder (games/<id>/data, fonts, native, version.txt) into payload.zip and embed it (one exe, nothing beside it). -->
   <Target Name="AnnoKRPayload" BeforeTargets="BeforeBuild">
     <PropertyGroup>
       <PayloadDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)payload\</PayloadDir>
@@ -46,7 +46,6 @@
     <Copy SourceFiles="@(PayloadData)" DestinationFiles="@(PayloadData->'$(Game1404Dir)data\%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(PayloadFonts)" DestinationFolder="$(Game1404Dir)fonts" />
     <Copy SourceFiles="$(Anno1404Repo)\data\version.txt" DestinationFolder="$(Game1404Dir)" />
-    <Copy SourceFiles="$(MSBuildProjectDirectory)\Assets\anno1404_logo.png" DestinationFolder="$(Game1404Dir)assets" />
     <Copy SourceFiles="$(VersionDllPath)" DestinationFolder="$(Game1404Dir)native" />
     <ZipDirectory SourceDirectory="$(PayloadDir)" DestinationFile="$(PayloadZip)" Overwrite="true" />
     <ItemGroup>

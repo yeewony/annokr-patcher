@@ -3,30 +3,41 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
-        <SolidColorBrush x:Key="Gold" Color="#D9A441" />
-        <SolidColorBrush x:Key="GoldBorder" Color="#F0C060" />
-        <SolidColorBrush x:Key="Text" Color="#F1ECE2" />
-        <SolidColorBrush x:Key="SubText" Color="#A89F8D" />
-        <SolidColorBrush x:Key="Faint" Color="#8F877A" />
-        <SolidColorBrush x:Key="CardBg" Color="#0BFFFFFF" />
-        <SolidColorBrush x:Key="CardBorder" Color="#12FFFFFF" />
-        <SolidColorBrush x:Key="RowLine" Color="#0FFFFFFF" />
-        <SolidColorBrush x:Key="SecBg" Color="#12FFFFFF" />
-        <SolidColorBrush x:Key="SecBorder" Color="#17FFFFFF" />
-        <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, Malgun Gothic</FontFamily>
+        <!-- common palette (design 5.5); per-game Accent / AccentInk / Tint brushes live in the window and change with the selected game -->
+        <SolidColorBrush x:Key="Bg" Color="#101318" />
+        <SolidColorBrush x:Key="Side" Color="#0C0F13" />
+        <SolidColorBrush x:Key="Ink" Color="#F3F4F5" />
+        <SolidColorBrush x:Key="Dim" Color="#AAB4BF" />
+        <SolidColorBrush x:Key="Line" Color="#2A3138" />
+        <SolidColorBrush x:Key="HintInk" Color="#C3CAD1" />
+        <SolidColorBrush x:Key="PathInk" Color="#D7DDE3" />
+        <SolidColorBrush x:Key="RowName" Color="#C9D0D7" />
+        <SolidColorBrush x:Key="RowHover" Color="#161B21" />
+        <SolidColorBrush x:Key="RowSelected" Color="#1C222A" />
+        <SolidColorBrush x:Key="StepDone" Color="#7FBF8A" />
+        <SolidColorBrush x:Key="StepWaiting" Color="#69737D" />
+        <SolidColorBrush x:Key="MenuBg" Color="#1B2129" />
+        <SolidColorBrush x:Key="MenuBorder" Color="#3D4650" />
+        <SolidColorBrush x:Key="MenuHover" Color="#28303A" />
 
-        <Style x:Key="BaseButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource Text}" />
-            <Setter Property="Background" Value="{StaticResource SecBg}" />
-            <Setter Property="BorderBrush" Value="{StaticResource SecBorder}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        <!-- Pretendard Regular/Bold share the family name; SemiBold has its own family name (Task 7). -->
+        <FontFamily x:Key="UiFont">pack://application:,,,/Assets/fonts/#Pretendard</FontFamily>
+        <FontFamily x:Key="UiFontSemi">pack://application:,,,/Assets/fonts/#Pretendard SemiBold</FontFamily>
+        <FontFamily x:Key="MonoFont">Consolas</FontFamily>
+
+        <Style x:Key="PlainButton" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FontFamily" Value="{StaticResource UiFontSemi}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="22,0" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -44,25 +55,32 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
-            <Setter Property="Padding" Value="12,4" />
-            <Setter Property="FontSize" Value="12" />
+        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource PlainButton}">
+            <Setter Property="Background" Value="{DynamicResource Accent}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentInk}" />
+            <Setter Property="MinWidth" Value="150" />
         </Style>
-        <Style x:Key="BigButton" TargetType="Button" BasedOn="{StaticResource BaseButton}">
-            <Setter Property="Height" Value="34" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+        <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource PlainButton}">
+            <Setter Property="Background" Value="#CC1A2027" />
+            <Setter Property="BorderBrush" Value="#6F7C86" />
+            <Setter Property="Foreground" Value="#E8EEF0" />
         </Style>
-        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource BigButton}">
-            <Setter Property="Background" Value="{StaticResource Gold}" />
-            <Setter Property="BorderBrush" Value="{StaticResource GoldBorder}" />
-            <Setter Property="Foreground" Value="#1B1407" />
+
+        <!-- underlined accent-coloured text that acts as a link -->
+        <Style x:Key="LinkText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+            <Setter Property="TextDecorations" Value="Underline" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
+
         <Style x:Key="CaptionButton" TargetType="Button">
-            <Setter Property="Width" Value="46" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Foreground" Value="#BFB6A3" />
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Foreground" Value="{StaticResource Dim}" />
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="10" />
             <Setter Property="Template">
@@ -75,59 +93,111 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="b" Property="Background" Value="#22FFFFFF" />
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="b" Property="Opacity" Value="0.4" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="Dlss5Switch" TargetType="ToggleButton">
+
+        <!-- dark context menu (folder candidates, dry run) -->
+        <Style TargetType="ContextMenu">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{StaticResource MenuBg}" BorderBrush="{StaticResource MenuBorder}" BorderThickness="1" CornerRadius="6" Padding="4">
+                            <StackPanel IsItemsHost="True" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="MenuItem">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <!-- knob slides 18px (36 inner width - 12 knob - 2*3 margin); colours fade -->
-                        <Border x:Name="track" Width="38" Height="20" CornerRadius="10" BorderThickness="1">
-                            <Border.Background>
-                                <SolidColorBrush x:Name="trackFill" Color="#00D9A441" />
-                            </Border.Background>
-                            <Border.BorderBrush>
-                                <SolidColorBrush x:Name="trackLine" Color="#40FFFFFF" />
-                            </Border.BorderBrush>
-                            <Ellipse x:Name="knob" Width="12" Height="12" HorizontalAlignment="Left" Margin="3,0,0,0">
-                                <Ellipse.Fill>
-                                    <SolidColorBrush x:Name="knobFill" Color="#A0FFFFFF" />
-                                </Ellipse.Fill>
-                                <Ellipse.RenderTransform>
-                                    <TranslateTransform x:Name="knobShift" X="0" />
-                                </Ellipse.RenderTransform>
-                            </Ellipse>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="4" Padding="12,7">
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="False" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="knobShift" Storyboard.TargetProperty="X" To="18" Duration="0:0:0.18">
-                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                            <ColorAnimation Storyboard.TargetName="trackFill" Storyboard.TargetProperty="Color" To="#FFD9A441" Duration="0:0:0.18" />
-                                            <ColorAnimation Storyboard.TargetName="trackLine" Storyboard.TargetProperty="Color" To="#FFD9A441" Duration="0:0:0.18" />
-                                            <ColorAnimation Storyboard.TargetName="knobFill" Storyboard.TargetProperty="Color" To="#FF1B1407" Duration="0:0:0.18" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="knobShift" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.18">
-                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                            <ColorAnimation Storyboard.TargetName="trackFill" Storyboard.TargetProperty="Color" To="#00D9A441" Duration="0:0:0.18" />
-                                            <ColorAnimation Storyboard.TargetName="trackLine" Storyboard.TargetProperty="Color" To="#40FFFFFF" Duration="0:0:0.18" />
-                                            <ColorAnimation Storyboard.TargetName="knobFill" Storyboard.TargetProperty="Color" To="#A0FFFFFF" Duration="0:0:0.18" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.ExitActions>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource MenuHover}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- left game list -->
+        <Style x:Key="GameList" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <ItemsPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="GameRow" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid>
+                            <Border x:Name="bg" Background="Transparent" CornerRadius="6" Padding="12,7,10,7">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="30" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- dimmed rows: 60% opacity and 60% saturation (colour icon at 0.6 over a grey copy) -->
+                                    <Grid x:Name="icon" Width="30" Height="30" Opacity="0.6" VerticalAlignment="Center">
+                                        <Grid.Clip>
+                                            <RectangleGeometry Rect="0,0,30,30" RadiusX="7" RadiusY="7" />
+                                        </Grid.Clip>
+                                        <Image Source="{Binding IconGray}" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <Image x:Name="iconColor" Source="{Binding Icon}" Opacity="0.6" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="name" Text="{Binding Name}" FontFamily="{StaticResource UiFontSemi}" FontSize="13.5"
+                                                   Foreground="{StaticResource RowName}" TextTrimming="None" />
+                                        <TextBlock Text="{Binding StateLine}" FontSize="11.5" Foreground="{StaticResource Dim}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Ellipse Grid.Column="2" Width="9" Height="9" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <Border x:Name="bar" Width="3" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    CornerRadius="0,3,3,0" Background="{DynamicResource Accent}" Visibility="Hidden" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="{StaticResource RowHover}" />
+                                <Setter TargetName="icon" Property="Opacity" Value="1" />
+                                <Setter TargetName="iconColor" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bg" Property="Background" Value="{StaticResource RowSelected}" />
+                                <Setter TargetName="icon" Property="Opacity" Value="1" />
+                                <Setter TargetName="iconColor" Property="Opacity" Value="1" />
+                                <Setter TargetName="name" Property="Foreground" Value="{StaticResource Ink}" />
+                                <Setter TargetName="bar" Property="Visibility" Value="Visible" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

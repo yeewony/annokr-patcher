@@ -18,7 +18,6 @@ namespace AnnoKR.Core.Tests
                 Font = Encoding.ASCII.GetBytes("GOWUNFONT"),
                 FontLicense = Encoding.ASCII.GetBytes("OFL"),
                 VersionDll = new byte[] { 0x4D, 0x5A, 1 },
-                Logo = new byte[0],
                 KnownEditions = new List<KnownEdition>(),
                 HeTexts = Json.Read<Dictionary<string, string>>(File.ReadAllBytes(Path.Combine(dir, "data", "he", "texts_ko.json"))),
             };

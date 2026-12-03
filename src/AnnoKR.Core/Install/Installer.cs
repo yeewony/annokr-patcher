@@ -392,7 +392,8 @@ namespace AnnoKR.Core
             catch (Exception) { return false; }
         }
 
-        public DryRunResult DryRun(string outDir, IProgress<string> progress)
+        /// <param name="source">Where the game folder was found (Candidate.Source), written at the top of the report.</param>
+        public DryRunResult DryRun(string outDir, IProgress<string> progress, string source = null)
         {
             Directory.CreateDirectory(outDir);
             bool installed = File.Exists(ManifestPath);
@@ -409,7 +410,7 @@ namespace AnnoKR.Core
                 stats = module.Build(input, outDir, progress);
                 module.Verify(outDir);
             }
-            var report = DryRunReport.Render(module.Title, root, module.DataVersion, stats, sha, edition,
+            var report = DryRunReport.Render(module.Title, root, source, module.DataVersion, stats, sha, edition,
                                              module.AddedFiles.Select(a => a.RelPath), traces);
             File.WriteAllText(Path.Combine(outDir, "report.txt"), report, new System.Text.UTF8Encoding(true));
             return new DryRunResult { Ok = traces.Count == 0, Report = report };

@@ -1,16 +1,21 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using AnnoKR.Core;
-using AnnoKR.Core.Games.Anno1404;
+using AnnoKR.Core.Games;
 using AnnoKR.Core.Locate;
+using AnnoKR.Core.Ui;
 
 namespace AnnoKR.Patcher
 {
@@ -18,330 +23,454 @@ namespace AnnoKR.Patcher
     {
         public string Text { get; set; }
         public Brush Brush { get; set; }
+        public FontFamily Font { get; set; }
+    }
+
+    /// <summary>One game in the left list: where it was found, its state, and what the right side shows for it.</summary>
+    public sealed class GameRow : INotifyPropertyChanged
+    {
+        public IGameModule Module;
+        public List<Candidate> Candidates = new List<Candidate>();
+        /// <summary>The folder the window works on; null when the game was not found.</summary>
+        public Candidate Chosen;
+        public GameView View;
+        /// <summary>Set when reading the state failed; the right side shows the error.</summary>
+        public Exception Error;
+
+        public string Name => Module.Title;
+        public ImageSource Icon { get; set; }
+        public ImageSource IconGray { get; set; }
+
+        string stateLine;
+        Brush dotBrush;
+        public string StateLine { get => stateLine; set { stateLine = value; Changed("StateLine"); } }
+        public Brush DotBrush { get => dotBrush; set { dotBrush = value; Changed("DotBrush"); } }
+
+        public event PropertyChangedEventHandler PropertyChanged;
+        void Changed(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
     public partial class MainWindow : Window
     {
-        const string RepoUrl = "https://github.com/yeewony/anno1404kr";
-        const string StoreUrl = "https://www.ubisoft.com/ko-kr/games/anno-1404-history-edition";
-        static readonly Brush Done = new SolidColorBrush(Color.FromRgb(0x8F, 0xBF, 0x7A)),
-                              Active = new SolidColorBrush(Color.FromRgb(0xD8, 0xD0, 0xC0)),
-                              Waiting = new SolidColorBrush(Color.FromRgb(0x6F, 0x68, 0x5C));
+        const string Caption = "아노 한글패치";
 
-        readonly Payload1404 payload;
-        readonly Anno1404Module module;
-        string game;
-        bool busy;
+        static Brush Hex(string hex)
+        {
+            var b = (Brush)new BrushConverter().ConvertFromString(hex);
+            b.Freeze();
+            return b;
+        }
+
+        static Color HexColor(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+        static readonly Brush DotOk = Hex("#7FBF8A"), DotWarn = Hex("#E0B45A"), DotBad = Hex("#D97A6C"),
+                              DotOff = Hex("#6C7682"), DotPending = Hex("#5D7F9A");
+
+        /// <summary>Per-game palette (design 5.5): accent, text on accent, background tint.</summary>
+        static readonly Dictionary<string, string[]> Palettes = new Dictionary<string, string[]>
+        {
+            { "anno1404", new[] { "#E4B65B", "#2A1A05", "#201010" } },
+            { "anno2070", new[] { "#6CC9C3", "#0B2124", "#11232C" } },
+            { "anno2205", new[] { "#8FD3F4", "#0B1A28", "#0F1C2B" } },
+        };
+
+        readonly ObservableCollection<GameRow> rows = new ObservableCollection<GameRow>();
         readonly ObservableCollection<StepItem> steps = new ObservableCollection<StepItem>();
+        readonly WinLocatorEnv env = new WinLocatorEnv();
+        readonly FontFamily uiFont, uiFontSemi;
         string[] stepNames;
-        Status status;
+        int activeStep;
+        bool busy;
         string operation = "설치";
 
-        public MainWindow()
+        GameRow Current => GameList.SelectedItem as GameRow;
+
+        /// <param name="select">Game ID to select first (development builds, --select); null = automatic.</param>
+        public MainWindow(string select = null)
         {
             InitializeComponent();
-            payload = PatcherPayload.FromEmbedded().Anno1404;
-            module = payload == null ? null : new Anno1404Module(payload);
-            VersionText.Text = payload == null ? "" : "v" + payload.Version;
-#if !DEVBUILD
-            MoreButton.Visibility = Visibility.Collapsed;   // dry run is a development-build tool
-#endif
+            uiFont = (FontFamily)FindResource("UiFont");
+            uiFontSemi = (FontFamily)FindResource("UiFontSemi");
             StepList.ItemsSource = steps;
+
+            var payload = PatcherPayload.FromEmbedded();
+            VersionText.Text = "패처 v" + PatcherPayload.PatcherVersion + (payload.Anno1404 != null ? " · 1404 v" + payload.Anno1404.Version : "");
+
+            foreach (var m in GameCatalog.All(payload))
+            {
+                var row = new GameRow { Module = m };
+                row.Icon = LoadImage(m.Id, "icon.png");
+                row.IconGray = Grey(row.Icon as BitmapSource);
+                try { row.Candidates = GameLocator.Find(m, env).ToList(); }
+                catch (Exception) { }   // not found = the "pick a folder" screen
+                row.Chosen = row.Candidates.FirstOrDefault();
+                Evaluate(row);
+                rows.Add(row);
+            }
+            GameList.ItemsSource = rows;
+            GameList.SelectedItem = rows.FirstOrDefault(r => r.Module.Id == select)
+                                    ?? rows.FirstOrDefault(r => r.Chosen != null)
+                                    ?? rows.FirstOrDefault(r => r.Module.Id == "anno1404")
+                                    ?? rows.FirstOrDefault();
+        }
+
+        // ---- state ----
+
+        static bool GameRunning(IGameModule m) => m.ProcessNames.Any(n => Process.GetProcessesByName(n).Length > 0);
+
+        Installer MakeInstaller(GameRow row) =>
+            new Installer(row.Chosen.Dir, row.Module, () => GameRunning(row.Module), PatcherPayload.PatcherVersion);
+
+        /// <summary>Reads the game's install state and decides what the screen shows for it.</summary>
+        void Evaluate(GameRow row)
+        {
+            row.Error = null;
+            try
+            {
+                var c = row.Chosen;
+                Status st = row.Module.Ready && c != null && c.Unsupported == null ? MakeInstaller(row).Detect() : null;
+                row.View = StatusPresenter.Present(row.Module, c, st);
+                row.StateLine = row.View.StateText;
+                row.DotBrush = DotBrush(row.View.Dot);
+            }
+            catch (Exception ex)
+            {
+                row.Error = ex;
+                row.View = null;
+                row.StateLine = "상태 확인 실패";
+                row.DotBrush = DotBad;
+            }
+        }
+
+        static Brush DotBrush(Dot d)
+        {
+            switch (d)
+            {
+                case Dot.Installed: return DotOk;
+                case Dot.UpdateAvailable: return DotWarn;
+                case Dot.Problem: return DotBad;
+                case Dot.Pending: return DotPending;
+                default: return DotOff;
+            }
+        }
+
+        // ---- pictures and palette ----
+
+        static BitmapSource LoadImage(string id, string file)
+        {
             try
             {
                 var bmp = new BitmapImage();
                 bmp.BeginInit();
-                bmp.StreamSource = new MemoryStream(payload.Logo);
+                bmp.UriSource = new Uri("pack://application:,,,/Assets/" + id + "/" + file);
                 bmp.CacheOption = BitmapCacheOption.OnLoad;
                 bmp.EndInit();
-                Logo.Source = bmp;
+                bmp.Freeze();
+                return bmp;
             }
-            catch (Exception) { Logo.Visibility = Visibility.Collapsed; }
-            game = module == null ? null : GameLocator.Find(module, new WinLocatorEnv()).FirstOrDefault()?.Dir;
-            SafeRefresh();
+            catch (Exception) { return null; }
         }
 
-        void SafeRefresh(bool justInstalled = false)
+        /// <summary>Greyscale copy that keeps the alpha channel (FormatConvertedBitmap to Gray8 would drop it).</summary>
+        static BitmapSource Grey(BitmapSource src)
         {
-            try { Refresh(justInstalled); }
-            catch (Exception ex) { operation = "상태 확인"; ShowError(ex); }
+            if (src == null) return null;
+            var bgra = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+            int w = bgra.PixelWidth, h = bgra.PixelHeight, stride = w * 4;
+            var px = new byte[stride * h];
+            bgra.CopyPixels(px, stride, 0);
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                var y = (byte)(0.114 * px[i] + 0.587 * px[i + 1] + 0.299 * px[i + 2]);
+                px[i] = px[i + 1] = px[i + 2] = y;
+            }
+            var result = BitmapSource.Create(w, h, bgra.DpiX, bgra.DpiY, PixelFormats.Bgra32, null, px, stride);
+            result.Freeze();
+            return result;
         }
 
-        static bool GameRunning() =>
-            Process.GetProcessesByName("Anno1404Addon").Any() || Process.GetProcessesByName("Anno1404").Any();
+        void ApplyPalette(string id)
+        {
+            if (!Palettes.TryGetValue(id, out var p)) p = Palettes["anno1404"];
+            Resources["Accent"] = Hex(p[0]);
+            Resources["AccentInk"] = Hex(p[1]);
+            var tint = HexColor(p[2]);
+            var shade = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0xEB, tint.R, tint.G, tint.B), 0));
+            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0xCC, tint.R, tint.G, tint.B), 0.42));
+            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, tint.R, tint.G, tint.B), 1));
+            shade.Freeze();
+            Resources["TintShade"] = shade;
+        }
 
-        Installer MakeInstaller() => new Installer(game, module, GameRunning, PatcherPayload.PatcherVersion);
+        /// <summary>Edition label in spaced capitals (WPF has no letter-spacing, so one TextBlock per character).</summary>
+        void SetEdition(string label)
+        {
+            Edition.Children.Clear();
+            Edition.Visibility = string.IsNullOrEmpty(label) ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var ch in label ?? "")
+                Edition.Children.Add(new TextBlock
+                {
+                    Text = ch.ToString(),
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.Bold,
+                    Margin = new Thickness(0, 0, 2, 0),
+                    Foreground = (Brush)Resources["Accent"],
+                });
+        }
+
+        // ---- showing the selected game ----
+
+        void GameList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (Current == null) return;
+            var id = Current.Module.Id;
+            ApplyPalette(id);
+            SetEdition(Current.Module.EditionLabel);
+            Hero.Source = LoadImage(id, "hero.jpg");
+            Logo.Source = LoadImage(id, "logo.png");
+            Logo.ToolTip = Current.Module.Title;
+            ShowSelected();
+        }
 
         void ShowPanel(UIElement panel)
         {
-            foreach (var p in new UIElement[] { InfoPanel, WorkPanel, ErrorPanel })
+            foreach (var p in new UIElement[] { IdlePanel, WorkPanel, ErrorPanel })
                 p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed;
-            Dlss5Toggle.Visibility = panel == InfoPanel ? Visibility.Visible : Visibility.Hidden;
         }
 
-        void Notice(string title, string body)
-        {
-            NoticeBox.Visibility = title == null ? Visibility.Collapsed : Visibility.Visible;
-            NoticeTitle.Text = title ?? "";
-            NoticeBody.Text = body ?? "";
-        }
-
-        void SetState(string text, string color)
+        void SetState(string text, Brush dot)
         {
             StateText.Text = text;
-            StateDot.Fill = (Brush)new BrushConverter().ConvertFromString(color);
+            StateDot.Fill = dot;
         }
 
-        void Refresh(bool justInstalled = false)
+        void ShowFolder(GameRow row)
         {
-            ShowPanel(InfoPanel);
-            HeadTitle.Text = justInstalled ? "설치 완료" : "Anno 1404 한글패치";
-            HeadSub.Text = "History Edition";
-            Notice(null, null);
-            InstallButton.Content = "설치";
-            UninstallButton.Content = "제거";
-            status = null;
-            if (module == null || !module.IsValidGameDir(game))
+            var c = row.Chosen;
+            if (c == null)
             {
-                GamePath.Text = game ?? "찾지 못함 — [변경]으로 게임 폴더를 지정하세요";
-                GameVersion.Text = "-";
-                SetState("게임 폴더 없음", "#8A8273");
-                InstallButton.IsEnabled = MoreButton.IsEnabled = UninstallButton.IsEnabled = false;
+                FolderPath.Visibility = Visibility.Collapsed;
+                FolderSource.Text = "게임 폴더를 찾지 못했습니다";
+                ChangeLink.Visibility = Visibility.Collapsed;
                 return;
             }
-            GamePath.Text = game;
-            var st = status = MakeInstaller().Detect();
-            GameVersion.Text = (st.GameVersion ?? "알 수 없음") + (game.IndexOf("steamapps", StringComparison.OrdinalIgnoreCase) >= 0 ? " · Steam" : " · Ubisoft Connect");
-            MoreButton.IsEnabled = true;
-            switch (st.State)
+            FolderPath.Visibility = Visibility.Visible;
+            FolderPath.Text = c.Dir;
+            FolderSource.Text = "· " + c.Source;
+            ChangeLink.Visibility = row.Module.Ready && !busy ? Visibility.Visible : Visibility.Collapsed;
+            ChangeLink.Text = row.Candidates.Count >= 2 ? "변경 ▾" : "변경";
+        }
+
+        /// <param name="doneMessage">Sentence put before the hint after an operation finished, or null.</param>
+        void ShowSelected(string doneMessage = null)
+        {
+            var row = Current;
+            if (row == null) return;
+            ShowFolder(row);
+            if (row.Error != null) { operation = "상태 확인"; ShowError(row.Error); return; }
+            var v = row.View;
+            SetState(v.StateText, DotBrush(v.Dot));
+            SetButton(PrimaryButton, v.PrimaryLabel);
+            SetButton(SecondaryButton, v.SecondaryLabel);
+            HintText.Text = doneMessage == null ? v.Hint ?? "" : doneMessage + " " + v.Hint;
+            HintSubText.Text = v.HintSub ?? "";
+            HintSubText.Visibility = v.HintSub == null ? Visibility.Collapsed : Visibility.Visible;
+#if DEVBUILD
+            MoreButton.Visibility = row.Module.Ready && row.Chosen != null && row.Chosen.Unsupported == null ? Visibility.Visible : Visibility.Collapsed;
+#endif
+            ShowPanel(IdlePanel);
+        }
+
+        static void SetButton(Button b, string label)
+        {
+            b.Content = label;
+            b.Visibility = label == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        // ---- actions ----
+
+        void Primary_Click(object sender, RoutedEventArgs e) { if (Current?.View?.Primary is GameAction a) Do(a); }
+
+        void Secondary_Click(object sender, RoutedEventArgs e) { if (Current?.View?.Secondary is GameAction a) Do(a); }
+
+        async void Do(GameAction a)
+        {
+            if (busy || Current == null) return;
+            switch (a)
             {
-                case InstallState.NotInstalled:
-                    SetState("설치 안 됨", "#8A8273");
-                    InstallButton.IsEnabled = true; UninstallButton.IsEnabled = false;
+                case GameAction.Install:
+                case GameAction.Update:
+                case GameAction.Reinstall:
+                    await Install(a, false);
                     break;
-                case InstallState.Installed when st.InstalledVersion < payload.Version:
-                    SetState("새 버전 (v" + st.InstalledVersion + " → v" + payload.Version + ")", "#D9A441");
-                    InstallButton.Content = "업데이트";
-                    InstallButton.IsEnabled = UninstallButton.IsEnabled = true;
-                    Notice("[업데이트]를 누르면 새 버전으로 바뀝니다.",
-                           "원본 백업은 그대로 두고 패치 파일만 다시 만듭니다. 바뀐 내용은 GitHub의 CHANGELOG.md에 있습니다.");
+                case GameAction.Uninstall:
+                case GameAction.Recover:
+                    await Uninstall(a == GameAction.Recover);
                     break;
-                case InstallState.Installed:
-                    SetState("설치됨 (v" + st.InstalledVersion + ")", "#7FBF6A");
-                    InstallButton.Content = "다시 설치";
-                    InstallButton.IsEnabled = UninstallButton.IsEnabled = true;
-                    Notice("게임 언어를 English로 설정하세요.",
-                           "한글은 영어 자리에 들어갑니다. 다른 언어로 실행하면 바뀌지 않습니다.\n" +
-                           "Ubisoft Connect: 게임 속성의 언어 설정 / Steam: 게임 속성 → 언어");
+                case GameAction.CleanLeftovers:
+                    await CleanLeftovers();
                     break;
-                case InstallState.UpdateDetected:
-                    SetState("게임 업데이트 감지", "#D9A441");
-                    InstallButton.Content = "다시 설치";
-                    InstallButton.IsEnabled = UninstallButton.IsEnabled = true;
-                    Notice("게임 파일이 바뀌었습니다.", "게임 업데이트나 파일 검사로 바뀐 파일: " + string.Join(", ", st.Problems) +
-                           "\n[다시 설치]하면 바뀐 파일을 새 원본으로 보관하고 다시 패치합니다.");
+                case GameAction.PickFolder:
+                    PickFolder();
                     break;
-                case InstallState.Interrupted:
-                    SetState("설치가 중간에 멈춤", "#E0604A");
-                    InstallButton.Content = "다시 설치";
-                    UninstallButton.Content = "복구";
-                    InstallButton.IsEnabled = UninstallButton.IsEnabled = true;
-                    Notice("지난 설치가 끝나지 않았습니다.",
-                           "원본은 _annokr_backup에 안전하게 있습니다. [복구]를 누르면 원래 게임 파일로 되돌리고, [다시 설치]를 누르면 설치를 처음부터 다시 합니다.");
-                    break;
-                case InstallState.NewerInstalled:
-                    SetState("새 한글패치 설치됨 (v" + st.InstalledVersion + ")", "#D9A441");
-                    InstallButton.IsEnabled = false; UninstallButton.IsEnabled = true;
-                    Notice("이 패처보다 새 한글패치가 설치되어 있습니다.", "사이트에서 최신 패처를 받으세요. [제거]는 이 패처로도 할 수 있습니다.");
-                    break;
-                case InstallState.OtherGame:
-                    SetState("다른 게임의 설치 기록", "#E0604A");
-                    InstallButton.IsEnabled = UninstallButton.IsEnabled = false;
-                    Notice("이 폴더에 다른 게임의 한글패치 설치 기록이 있습니다.", string.Join("\n", st.Problems));
-                    break;
-                default:
-                    SetState("원본이 아님", "#E0604A");
-                    InstallButton.IsEnabled = false;
-                    UninstallButton.Content = "정리";
-                    UninstallButton.IsEnabled = st.HasOurLeftovers;
-                    var onlyLeftovers = st.HasOurLeftovers && st.Problems.Count == 1;
-                    Notice(onlyLeftovers ? "한글패치 파일이 설치 기록 없이 남아 있습니다." : "이미 다른 패치가 적용된 파일이 있습니다.",
-                           (onlyLeftovers ? "[정리]를 누르면 남은 version.dll과 korean_fonts를 지웁니다. 그다음 설치할 수 있습니다."
-                                          : "Ubisoft Connect/Steam의 '파일 확인(검사)'으로 원본을 복구한 뒤 다시 실행하세요." +
-                                            (st.HasOurLeftovers ? " 남은 한글패치 파일은 [정리]로 지울 수 있습니다." : "")) +
-                           "\n" + string.Join("\n", st.Problems.Take(4)));
+                case GameAction.OpenSite:
+                    OpenUrl(SiteLinks.Home);
                     break;
             }
         }
 
-        void StartSteps(string title, params string[] names)
+        async Task Install(GameAction a, bool acceptForeign)
         {
-            busy = true;
-            CloseButton.IsEnabled = false;
-            HeadTitle.Text = title;
-            HeadSub.Text = "창을 닫거나 게임을 켜지 마세요";
-            stepNames = names;
-            steps.Clear();
-            foreach (var n in names) steps.Add(new StepItem { Text = "○ " + n, Brush = Waiting });
-            FlowShift.BeginAnimation(TranslateTransform.XProperty,
-                new DoubleAnimation(-140, 440, TimeSpan.FromSeconds(1.6)) { RepeatBehavior = RepeatBehavior.Forever });
-            ShowPanel(WorkPanel);
-            Mark(0);
-        }
-
-        void Mark(int active)
-        {
-            for (int i = 0; i < stepNames.Length; i++)
-                steps[i] = i < active ? new StepItem { Text = "✓ " + stepNames[i], Brush = Done }
-                         : i == active ? new StepItem { Text = "● " + stepNames[i], Brush = Active }
-                         : new StepItem { Text = "○ " + stepNames[i], Brush = Waiting };
-        }
-
-        static int InstallStep(string msg)
-        {
-            switch (msg)
+            var row = Current;
+            if (row.Chosen == null) return;
+            if (GameRunning(row.Module)) { operation = "설치"; ShowError(new GameRunningException()); return; }
+            var proxy = row.Module.ProxyDll?.RelPath;
+            if (!acceptForeign && proxy != null)
             {
-                case "원본 백업": return 1;
-                case @"maindata\eng0.rda": case @"addon\eng0.rda":
-                case @"ahe\a4he0.rda": case @"ahe\file.db": case "게임 파일 교체": return 2;
-                case "글꼴·보조 파일 복사": return 3;
-                case Installer.StepVerify: return 4;
-                default: return -1;
+                var dll = Path.Combine(row.Chosen.Dir, proxy);
+                if (File.Exists(dll) && !row.Module.IsOurProxyDll(dll))
+                {
+                    var r = MessageBox.Show(this, "게임 폴더에 다른 모드가 쓰는 " + proxy + " 파일이 있습니다.\n설치하면 그 모드가 꺼지고, 제거할 때 되돌립니다.\n\n계속할까요?",
+                                            Caption, MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+                    if (r != MessageBoxResult.OK) return;
+                    acceptForeign = true;
+                }
             }
-        }
-
-        async Task Run(Action<IProgress<string>> work, Func<string, int> map, Action done)
-        {
-            var progress = new Progress<string>(m => { int i = map(m); if (i >= 0) Mark(i); });
-            try
-            {
-                await Task.Run(() => work(progress));
-                Mark(stepNames.Length);
-                FlowShift.BeginAnimation(TranslateTransform.XProperty, null);
-                busy = false;
-                CloseButton.IsEnabled = true;
-                done();
-            }
-            catch (Exception ex)
-            {
-                FlowShift.BeginAnimation(TranslateTransform.XProperty, null);
-                busy = false;
-                CloseButton.IsEnabled = true;
-                ShowError(ex);
-            }
-        }
-
-        void ShowError(Exception ex)
-        {
-            HeadTitle.Text = "문제가 생겼습니다";
-            HeadSub.Text = ex is RollbackFailedException ? "원본 백업은 _annokr_backup에 남아 있습니다"
-                         : operation == "설치" ? "게임 파일은 설치 전 상태로 되돌려 두었습니다"
-                         : operation == "제거" ? "백업은 그대로 있습니다. 게임을 끄고 다시 시도하세요"
-                         : "게임 파일은 바꾸지 않았습니다";
-            AdminButton.Visibility = ex is UnauthorizedAccessException ? Visibility.Visible : Visibility.Collapsed;
-            ErrorText.Text = ex is UnauthorizedAccessException ? "게임 폴더에 쓸 권한이 없습니다."
-                           : ex is NotOriginalException no ? no.Message + "\n" + string.Join("\n", no.Traces.Take(4))
-                           : ex.Message;
-            ErrorDetail.Text = ex.ToString();
-            ShowPanel(ErrorPanel);
-        }
-
-        async void Install_Click(object sender, RoutedEventArgs e) => await Install(false);
-
-        async Task Install(bool acceptForeign)
-        {
-            if (busy || game == null) return;
-            if (GameRunning()) { ShowError(new GameRunningException()); return; }
-            var dll = Path.Combine(game, "version.dll");
-            if (!acceptForeign && File.Exists(dll) && !module.IsOurProxyDll(dll))
-            {
-                var r = MessageBox.Show(this, "게임 폴더에 다른 모드의 version.dll이 있습니다.\n설치하면 그 모드가 꺼지고, 제거할 때 되돌립니다.\n\n계속할까요?",
-                                        "Anno 1404 한글패치", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-                if (r != MessageBoxResult.OK) return;
-                acceptForeign = true;
-            }
-            var inst = MakeInstaller();
+            var inst = MakeInstaller(row);
             operation = "설치";
-            StartSteps("설치하는 중…", "원본 파일 확인", "원본 백업 (_annokr_backup)", "번역 적용 (eng0.rda, a4he0.rda)",
-                       "글꼴·DLL 복사 (version.dll, 고운돋움)", "설치 확인");
+            var title = a == GameAction.Update ? "업데이트하는 중…" : a == GameAction.Reinstall ? "다시 설치하는 중…" : "설치하는 중…";
             bool accept = acceptForeign;
-            await Run(p => inst.Install(p, accept), InstallStep, () => SafeRefresh(true));
+            await Run(row, title, new[] { "원본 백업", "패치 파일 만들기", "게임 파일 교체", "글꼴·보조 파일 복사", Installer.StepVerify },
+                      p => inst.Install(p, accept), null,
+                      a == GameAction.Update ? "업데이트를 마쳤습니다." : "설치를 마쳤습니다.");
         }
 
-        async void Uninstall_Click(object sender, RoutedEventArgs e)
+        async Task Uninstall(bool recover)
         {
-            if (busy || game == null) return;
-            var inst = MakeInstaller();
-            if (status != null && status.State == InstallState.Abnormal && status.HasOurLeftovers)
-            {
-                operation = "정리";
-                StartSteps("정리하는 중…", "남은 한글패치 파일 삭제");
-                await Run(p => inst.RemoveLeftovers(), m => -1, () => SafeRefresh());
-                return;
-            }
+            var row = Current;
+            if (row.Chosen == null) return;
+            var inst = MakeInstaller(row);
             operation = "제거";
-            StartSteps(status != null && status.State == InstallState.Interrupted ? "복구하는 중…" : "제거하는 중…",
-                       "백업 확인", "원본 복원", "추가 파일 삭제");
-            await Run(p => inst.Uninstall(p),
-                      m => m == "백업 확인" ? 0 : m == "원본 복원" ? 1 : m == "추가 파일 삭제" ? 2 : -1,
-                      () => { SafeRefresh(); HeadTitle.Text = "제거 완료"; });
+            await Run(row, recover ? "복구하는 중…" : "제거하는 중…", new[] { "백업 확인", "원본 복원", "추가 파일 삭제" },
+                      p => inst.Uninstall(p), null,
+                      recover ? "원래 게임 파일로 되돌렸습니다." : "제거를 마쳤습니다.");
+        }
+
+        async Task CleanLeftovers()
+        {
+            var row = Current;
+            if (row.Chosen == null) return;
+            var inst = MakeInstaller(row);
+            operation = "정리";
+            await Run(row, "정리하는 중…", new[] { "남은 한글패치 파일 삭제" }, p => inst.RemoveLeftovers(), null,
+                      "남은 파일을 정리했습니다.");
         }
 
         void More_Click(object sender, RoutedEventArgs e)
         {
             MoreButton.ContextMenu.PlacementTarget = MoreButton;
+            MoreButton.ContextMenu.Placement = PlacementMode.Bottom;
             MoreButton.ContextMenu.IsOpen = true;
         }
 
         async void DryRun_Click(object sender, RoutedEventArgs e)
         {
-            if (busy || game == null) return;
+            var row = Current;
+            if (busy || row?.Chosen == null) return;
             var outDir = Path.Combine(Path.GetTempPath(), "AnnoKR-dryrun-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-            var inst = MakeInstaller();
+            var inst = MakeInstaller(row);
+            var source = row.Chosen.Source;
             operation = "시험 실행";
-            StartSteps("시험 실행 중…", "원본 판정", "패치 파일 만들기(임시 폴더)", "보고서 쓰기");
-            HeadSub.Text = "게임 파일은 바꾸지 않습니다";
-            await Run(p => inst.DryRun(outDir, p),
-                      m => m == "원본 판정" ? 0 : InstallStep(m) >= 2 ? 1 : -1,
-                      () =>
-                      {
-                          SafeRefresh();
-                          HeadTitle.Text = "시험 실행 완료";
-                          Notice("보고서를 만들었습니다.", outDir + "\\report.txt\n문제 제보 때 이 파일을 첨부해 주세요.");
-                          try { Process.Start("explorer.exe", "\"" + outDir + "\""); } catch (Exception) { }
-                      });
+            await Run(row, "시험 실행 중…", new[] { "원본 판정", "패치 파일 만들기 (임시 폴더)" },
+                      p => inst.DryRun(outDir, p, source), m => 1,
+                      "시험 실행 보고서를 만들었습니다. 문제를 제보할 때 이 파일을 첨부해 주세요.");
+            if (!busy && ErrorPanel.Visibility != Visibility.Visible)
+            {
+                HintSubText.Text = Path.Combine(outDir, "report.txt");
+                HintSubText.Visibility = Visibility.Visible;
+                try { Process.Start("explorer.exe", "\"" + outDir + "\""); } catch (Exception) { }
+            }
         }
 
-        void Change_Click(object sender, RoutedEventArgs e)
+        // ---- working panel ----
+
+        /// <param name="names">Step names; a progress message equal to a name makes that step active.</param>
+        /// <param name="otherStep">Step for any other message (null = stay); other messages are shown after the active step's name.</param>
+        async Task Run(GameRow row, string title, string[] names, Action<IProgress<string>> work, Func<string, int> otherStep, string doneMessage)
         {
-            if (module == null) return;
-            var dlg = new Microsoft.Win32.OpenFileDialog
+            busy = true;
+            CloseButton.IsEnabled = false;
+            GameList.IsEnabled = false;
+            ChangeLink.Visibility = Visibility.Collapsed;
+            row.StateLine = title.TrimEnd('…').Replace("하는 중", " 중");
+            row.DotBrush = DotWarn;
+            SetState(title, DotWarn);
+            stepNames = names;
+            steps.Clear();
+            BarScale.ScaleX = 0;
+            Mark(0, null);
+            ShowPanel(WorkPanel);
+
+            var progress = new Progress<string>(m =>
             {
-                Title = "Anno1404Addon.exe를 선택하세요",
-                Filter = "Anno 1404 History Edition|Anno1404Addon.exe",
-                CheckFileExists = true,
-            };
-            if (game != null && Directory.Exists(game)) dlg.InitialDirectory = game;
-            if (dlg.ShowDialog(this) != true) return;
-            var env = new WinLocatorEnv();
-            var dir = GameLocator.ResolvePicked(module, Path.GetDirectoryName(dlg.FileName), env);
-            if (dir == null)
-            {
-                MessageBox.Show(this, "이 폴더에는 패치할 파일(maindata, addon, ahe)이 없습니다.", "Anno 1404 한글패치");
-                return;
-            }
-            game = dir;
-            try
-            {
-                var settings = PatcherSettings.Load(env);
-                settings.PickedDirs[module.Id] = dir;
-                settings.Save(env.LocalAppData);
-            }
-            catch (Exception) { }   // remembering the folder is a convenience only
-            SafeRefresh();
+                int i = Array.IndexOf(stepNames, m);
+                if (i >= 0) Mark(i, null);
+                else Mark(otherStep != null ? otherStep(m) : activeStep, m);
+            });
+            Exception failed = null;
+            try { await Task.Run(() => work(progress)); }
+            catch (Exception ex) { failed = ex; }
+            busy = false;
+            CloseButton.IsEnabled = true;
+            GameList.IsEnabled = true;
+            Evaluate(row);
+            if (failed != null) { ShowFolder(row); ShowError(failed); return; }
+            Mark(stepNames.Length, null);
+            ShowSelected(doneMessage);
         }
 
-        void Back_Click(object sender, RoutedEventArgs e) => SafeRefresh();
+        void Mark(int active, string detail)
+        {
+            activeStep = active;
+            steps.Clear();
+            for (int i = 0; i < stepNames.Length; i++)
+                steps.Add(i < active ? new StepItem { Text = "✓ " + stepNames[i], Brush = (Brush)FindResource("StepDone"), Font = uiFont }
+                        : i == active ? new StepItem { Text = "● " + stepNames[i] + (detail != null ? " · " + detail : ""), Brush = (Brush)FindResource("Ink"), Font = uiFontSemi }
+                        : new StepItem { Text = "○ " + stepNames[i], Brush = (Brush)FindResource("StepWaiting"), Font = uiFont });
+            int n = stepNames.Length;
+            StepCount.Text = Math.Min(active + 1, n) + " / " + n + " 단계";
+            var to = active >= n ? 1.0 : (active + 0.5) / n;
+            BarScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(250)));
+        }
+
+        // ---- errors ----
+
+        void ShowError(Exception ex)
+        {
+            SetState("문제가 생겼습니다", DotBad);
+            ErrorSub.Text = ex is RollbackFailedException ? "원본 백업은 _annokr_backup에 남아 있습니다."
+                          : operation == "설치" ? "게임 파일은 설치 전 상태로 되돌려 두었습니다."
+                          : operation == "제거" ? "백업은 그대로 있습니다. 게임을 끄고 다시 시도해 주세요."
+                          : "게임 파일은 바꾸지 않았습니다.";
+            AdminButton.Visibility = ex is UnauthorizedAccessException ? Visibility.Visible : Visibility.Collapsed;
+            ErrorText.Text = ex is UnauthorizedAccessException ? "게임 폴더에 쓸 권한이 없습니다."
+                           : ex is NotOriginalException no ? no.Message + "\n" + string.Join("\n", no.Traces.Take(4))
+                           : ex.Message;
+            ErrorDetail.Text = ex.ToString();
+            ErrorDetail.Visibility = Visibility.Collapsed;
+            ShowPanel(ErrorPanel);
+        }
+
+        void Detail_Click(object sender, RoutedEventArgs e) =>
+            ErrorDetail.Visibility = ErrorDetail.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+
+        void Back_Click(object sender, RoutedEventArgs e)
+        {
+            if (Current == null) return;
+            Evaluate(Current);
+            ShowSelected();
+        }
 
         void Admin_Click(object sender, RoutedEventArgs e)
         {
@@ -353,15 +482,75 @@ namespace AnnoKR.Patcher
             catch (Exception) { }
         }
 
-        void Logo_Click(object sender, RoutedEventArgs e)
+        // ---- game folder ----
+
+        void Change_Click(object sender, RoutedEventArgs e)
         {
-            try { Process.Start(new ProcessStartInfo(StoreUrl) { UseShellExecute = true }); } catch (Exception) { }
+            var row = Current;
+            if (busy || row == null || !row.Module.Ready) return;
+            if (row.Candidates.Count < 2) { PickFolder(); return; }
+            var menu = new ContextMenu { PlacementTarget = ChangeLink, Placement = PlacementMode.Bottom };
+            foreach (var c in row.Candidates)
+            {
+                var header = new StackPanel { Orientation = Orientation.Horizontal };
+                header.Children.Add(new TextBlock { Text = c.Dir });
+                header.Children.Add(new TextBlock { Text = c.Source, Foreground = (Brush)FindResource("Dim"), Margin = new Thickness(8, 0, 0, 0) });
+                var item = new MenuItem { Header = header };
+                var picked = c;
+                item.Click += (o, ev) => { row.Chosen = picked; Evaluate(row); ShowSelected(); };
+                menu.Items.Add(item);
+            }
+            var pick = new MenuItem { Header = new TextBlock { Text = "직접 선택…" } };
+            pick.Click += (o, ev) => PickFolder();
+            menu.Items.Add(pick);
+            menu.IsOpen = true;
         }
 
-        void GitHub_Click(object sender, RoutedEventArgs e)
+        void PickFolder()
         {
-            try { Process.Start(new ProcessStartInfo(RepoUrl) { UseShellExecute = true }); } catch (Exception) { }
+            var row = Current;
+            if (busy || row == null || !row.Module.Ready) return;
+            var m = row.Module;
+            var exe = Path.GetFileName(m.RequiredExe);
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = m.Title + " 폴더의 " + exe + " 파일을 고르세요",
+                Filter = m.Title + "|" + exe,
+                CheckFileExists = true,
+            };
+            if (row.Chosen != null && Directory.Exists(row.Chosen.Dir)) dlg.InitialDirectory = row.Chosen.Dir;
+            if (dlg.ShowDialog(this) != true) return;
+            var pickedDir = Path.GetDirectoryName(dlg.FileName);
+            var dir = GameLocator.ResolvePicked(m, pickedDir, env);
+            if (dir == null)
+            {
+                MessageBox.Show(this, m.UnsupportedEdition(pickedDir) ?? "이 폴더에서 패치할 게임 파일을 찾지 못했습니다.", Caption);
+                return;
+            }
+            try
+            {
+                var settings = PatcherSettings.Load(env);
+                settings.PickedDirs[m.Id] = dir;
+                settings.Save(env.LocalAppData);
+            }
+            catch (Exception) { }   // remembering the folder is a convenience only
+            row.Candidates.RemoveAll(c => string.Equals(c.Dir, dir, StringComparison.OrdinalIgnoreCase));
+            row.Chosen = new Candidate { Dir = dir, Source = GameLocator.SourcePicked };
+            row.Candidates.Insert(0, row.Chosen);
+            Evaluate(row);
+            ShowSelected();
         }
+
+        // ---- links and window ----
+
+        static void OpenUrl(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception) { }
+        }
+
+        void Site_Click(object sender, RoutedEventArgs e) => OpenUrl(SiteLinks.Home);
+
+        void Report_Click(object sender, RoutedEventArgs e) => OpenUrl(SiteLinks.Report(Current?.Module.Id ?? "anno1404"));
 
         void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
@@ -370,7 +559,7 @@ namespace AnnoKR.Patcher
             if (!busy) Close();
         }
 
-        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        protected override void OnClosing(CancelEventArgs e)
         {
             if (busy) e.Cancel = true;
             base.OnClosing(e);

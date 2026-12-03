@@ -98,8 +98,9 @@ namespace AnnoKR.Core.Tests
             s.Warnings.Add("원본에 없는 번역 파일: x");
             var sha = new Dictionary<string, string> { { @"maindata\eng0.rda", "aa" } };
             var ed = new KnownEdition { Name = "Ubisoft Connect 4.0.4253", Files = new Dictionary<string, string>() };
-            var r = DryRunReport.Render("Anno 1404", @"E:\게임", 5, s, sha, ed, new[] { "version.dll" }, new[] { "흔적 하나" });
+            var r = DryRunReport.Render("Anno 1404", @"E:\게임", "Steam", 5, s, sha, ed, new[] { "version.dll" }, new[] { "흔적 하나" });
             StringAssert.Contains(r, @"E:\게임");
+            StringAssert.Contains(r, "찾은 곳: Steam");
             StringAssert.Contains(r, "v5");
             StringAssert.Contains(r, @"maindata\eng0.rda  aa");
             StringAssert.Contains(r, "Ubisoft Connect 4.0.4253");
@@ -108,7 +109,7 @@ namespace AnnoKR.Core.Tests
             StringAssert.Contains(r, "version.dll");
             StringAssert.Contains(r, "흔적 하나");
             StringAssert.Contains(r, "원본에 없는 번역 파일: x");
-            StringAssert.Contains(DryRunReport.Render("Anno 1404", @"E:\g", 1, s, sha, null, new string[0], new string[0]), "알려진 원본과 다름");
+            StringAssert.Contains(DryRunReport.Render("Anno 1404", @"E:\g", null, 1, s, sha, null, new string[0], new string[0]), "알려진 원본과 다름");
         }
     }
 }

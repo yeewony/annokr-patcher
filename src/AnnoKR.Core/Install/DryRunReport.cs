@@ -9,13 +9,15 @@ namespace AnnoKR.Core
     /// <summary>Plain-text report of a dry run (what an install would do). Meant to be pasted into a bug report.</summary>
     public static class DryRunReport
     {
-        public static string Render(string title, string gameRoot, int version, BuildStats s, IDictionary<string, string> sha256,
+        /// <param name="source">Where the folder was found (Candidate.Source), or null.</param>
+        public static string Render(string title, string gameRoot, string source, int version, BuildStats s, IDictionary<string, string> sha256,
                                     KnownEdition matched, IEnumerable<string> filesToCopy, IEnumerable<string> traces)
         {
             var sb = new StringBuilder();
             sb.AppendLine(title + " 한글패치 v" + version + " - 시험 실행 보고서");
-            sb.AppendLine("시각: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             sb.AppendLine("게임 폴더: " + gameRoot);
+            sb.AppendLine("찾은 곳: " + (string.IsNullOrEmpty(source) ? "알 수 없음" : source));
+            sb.AppendLine("시각: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             sb.AppendLine();
             sb.AppendLine("[원본 파일 SHA256]");
             foreach (var kv in sha256) sb.AppendLine(kv.Key + "  " + kv.Value);

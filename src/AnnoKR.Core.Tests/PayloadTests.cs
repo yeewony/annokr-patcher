@@ -27,7 +27,6 @@ namespace AnnoKR.Core.Tests
                 Add(game + "fonts/GowunDodum-Regular.ttf", new byte[] { 1, 2, 3 });
                 Add(game + "fonts/GowunDodum-OFL.txt", Encoding.ASCII.GetBytes("OFL"));
                 Add(game + "native/version.dll", new byte[] { 0x4D, 0x5A });
-                Add(game + "assets/anno1404_logo.png", new byte[] { 0x89, 0x50 });
             }
             ms.Position = 0;
             return ms;
@@ -43,7 +42,6 @@ namespace AnnoKR.Core.Tests
             CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, p.Font);
             CollectionAssert.AreEqual(Encoding.ASCII.GetBytes("OFL"), p.FontLicense);
             CollectionAssert.AreEqual(new byte[] { 0x4D, 0x5A }, p.VersionDll);
-            CollectionAssert.AreEqual(new byte[] { 0x89, 0x50 }, p.Logo);
             Assert.AreEqual(1, p.KnownEditions.Count);
             Assert.AreEqual("Ubisoft Connect 4.0.4253", p.KnownEditions[0].Name);
             Assert.AreEqual("aa", p.KnownEditions[0].Files["maindata/eng0.rda"]);

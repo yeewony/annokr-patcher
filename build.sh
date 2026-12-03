@@ -23,7 +23,6 @@ list_1404() {
     done
     printf '%s  %s\n' "$(sha256sum native/out/version.dll | cut -d' ' -f1)" native/version.dll
   )
-  printf '%s  %s\n' "$(sha256sum "$HERE/src/AnnoKR.Patcher/Assets/anno1404_logo.png" | cut -d' ' -f1)" assets/anno1404_logo.png
 }
 
 check_payload() {
