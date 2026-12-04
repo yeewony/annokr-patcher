@@ -207,7 +207,7 @@ namespace AnnoKR.Patcher
         {
             Edition.Children.Clear();
             System.Windows.Automation.AutomationProperties.SetName(Edition, label ?? "");
-            Edition.Visibility = string.IsNullOrEmpty(label) ? Visibility.Collapsed : Visibility.Visible;
+            Edition.Visibility = string.IsNullOrEmpty(label) ? Visibility.Hidden : Visibility.Visible; // Hidden keeps the row height so the stack does not jump between games
             foreach (var ch in label ?? "")
                 Edition.Children.Add(new TextBlock
                 {
