@@ -78,8 +78,11 @@
 
                     <StackPanel Margin="44,46,0,0" Width="480" HorizontalAlignment="Left">
                         <local:TextPanel x:Name="Edition" Orientation="Horizontal" Height="16" />
-                        <Image x:Name="Logo" Height="110" Margin="-8,6,0,2" MaxWidth="340" HorizontalAlignment="Left" Stretch="Uniform"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <!-- logos are trimmed to their ink; a fixed-height box with the logo sitting on its bottom keeps every game's stack in place -->
+                        <Grid Height="104" Margin="0,8,0,14">
+                            <Image x:Name="Logo" MaxHeight="104" MaxWidth="250" HorizontalAlignment="Left" VerticalAlignment="Bottom" Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Grid>
 
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <Ellipse x:Name="StateDot" Width="9" Height="9" VerticalAlignment="Center" Margin="0,1,8,0" />
