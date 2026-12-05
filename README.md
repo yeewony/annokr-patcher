@@ -46,7 +46,7 @@ sh build.sh N
 
 N은 패처 버전(정수)입니다. 배포용은 1 이상, 0은 개발 빌드입니다. 결과는 `src/AnnoKR.Patcher/bin/Release/net48/AnnoKR-Patcher.exe`에 나옵니다. 테스트는 `dotnet test AnnoKR.sln`으로 돌립니다.
 
-화면용 그림(`src/AnnoKR.Patcher/Assets/<게임>/icon.png`, `hero.jpg`, `logo.png`)은 사이트 저장소(`annokr-site/public`)와 `games/shared-ui/mockup/img`에서 그대로 복사한 것입니다. 사이트의 그림이 바뀌면 다시 복사해야 합니다. 글꼴 프리텐다드(SIL OFL 1.1, `Assets/fonts/OFL.txt`)도 함께 들어 있습니다.
+화면용 그림(`src/AnnoKR.Patcher/Assets/<게임>/icon.png`, `hero.jpg`, `logo.png`)은 사이트 저장소(`annokr-site/public`)와 `games/shared-ui/mockup/img`에서 그대로 복사한 것입니다. 사이트의 그림이 바뀌면 다시 복사해야 합니다. 글꼴 IBM Plex Sans KR(SIL OFL 1.1, `Assets/fonts/IBMPlexSansKR-OFL.txt`)도 함께 들어 있습니다. 상점 버튼 로고(`Assets/stores/*.png`)는 `games/shared-ui/mockup/img/stores`의 SVG를 2배 크기 투명 PNG로 옮긴 것입니다(출처는 CREDITS.md).
 
 사이트 주소(`src/AnnoKR.Patcher/SiteLinks.cs`의 `Home`)는 자리값 `https://annokr.vercel.app`입니다. 주소가 정해지면 바꿉니다. 번역 오류 제보는 `Home + "/report?game=<게임 ID>"`로 엽니다.
 

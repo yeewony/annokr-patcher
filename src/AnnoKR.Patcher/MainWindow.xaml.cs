@@ -5,10 +5,12 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -40,6 +42,10 @@ namespace AnnoKR.Patcher
         public string Name => Module.Title;
         public ImageSource Icon { get; set; }
         public ImageSource IconGray { get; set; }
+        /// <summary>Saturated icon blown up and blurred behind the row when it is selected (or hovered, faintly).</summary>
+        public ImageSource IconArt { get; set; }
+        /// <summary>Gradient over that art: this game's accent fading into the pane colour.</summary>
+        public Brush ArtShade { get; set; }
 
         string stateLine;
         Brush dotBrush;
@@ -63,8 +69,17 @@ namespace AnnoKR.Patcher
 
         static Color HexColor(string hex) => (Color)ColorConverter.ConvertFromString(hex);
 
-        static readonly Brush DotOk = Hex("#7FBF8A"), DotWarn = Hex("#E0B45A"), DotBad = Hex("#D97A6C"),
-                              DotOff = Hex("#6C7682"), DotPending = Hex("#5D7F9A");
+        static readonly Brush DotOk = Hex("#6CCB5F"), DotWarn = Hex("#FCE100"), DotBad = Hex("#FF99A4"),
+                              DotOff = Hex("#5DFFFFFF"), DotPending = Hex("#7A9BB5");
+
+        /// <summary>Store tile backgrounds (left to right) and logo heights, by <see cref="StoreLink"/> id.</summary>
+        static readonly Dictionary<string, (string from, string to, double logoHeight, string name)> StoreLooks =
+            new Dictionary<string, (string, string, double, string)>
+            {
+                { StoreLink.Steam, ("#1B2838", "#2A475E", 20.5, "Steam") },
+                { StoreLink.Ubisoft, ("#0A5CE0", "#2B7FFF", 34, "Ubisoft Store") },
+                { StoreLink.Epic, ("#202020", "#363636", 36, "Epic Games Store") },
+            };
 
         /// <summary>Per-game palette (design 5.5): accent, text on accent, background tint.</summary>
         static readonly Dictionary<string, string[]> Palettes = new Dictionary<string, string[]>
@@ -101,6 +116,8 @@ namespace AnnoKR.Patcher
                 var row = new GameRow { Module = m };
                 row.Icon = LoadImage(m.Id, "icon.png");
                 row.IconGray = Grey(row.Icon as BitmapSource);
+                row.IconArt = Saturate(row.Icon as BitmapSource, 1.3);
+                row.ArtShade = ArtShadeFor(m.Id);
                 try { row.Candidates = GameLocator.Find(m, env).ToList(); }
                 catch (Exception) { }   // not found = the "pick a folder" screen
                 row.Chosen = row.Candidates.FirstOrDefault();
@@ -155,13 +172,15 @@ namespace AnnoKR.Patcher
 
         // ---- pictures and palette ----
 
-        static BitmapSource LoadImage(string id, string file)
+        static BitmapSource LoadImage(string id, string file) => LoadAsset(id + "/" + file);
+
+        static BitmapSource LoadAsset(string path)
         {
             try
             {
                 var bmp = new BitmapImage();
                 bmp.BeginInit();
-                bmp.UriSource = new Uri("pack://application:,,,/Assets/" + id + "/" + file);
+                bmp.UriSource = new Uri("pack://application:,,,/Assets/" + path);
                 bmp.CacheOption = BitmapCacheOption.OnLoad;
                 bmp.EndInit();
                 bmp.Freeze();
@@ -188,6 +207,39 @@ namespace AnnoKR.Patcher
             return result;
         }
 
+        /// <summary>Copy with saturation scaled by <paramref name="amount"/> (CSS saturate()), alpha kept.</summary>
+        static BitmapSource Saturate(BitmapSource src, double amount)
+        {
+            if (src == null) return null;
+            var bgra = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+            int w = bgra.PixelWidth, h = bgra.PixelHeight, stride = w * 4;
+            var px = new byte[stride * h];
+            bgra.CopyPixels(px, stride, 0);
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                double y = 0.114 * px[i] + 0.587 * px[i + 1] + 0.299 * px[i + 2];
+                for (int k = 0; k < 3; k++)
+                    px[i + k] = (byte)Math.Max(0, Math.Min(255, y + (px[i + k] - y) * amount));
+            }
+            var result = BitmapSource.Create(w, h, bgra.DpiX, bgra.DpiY, PixelFormats.Bgra32, null, px, stride);
+            result.Freeze();
+            return result;
+        }
+
+        /// <summary>Row art gradient (mockup variant B): accent at 22 % → pane colour at 60 % (stop 0.6) → pane colour.</summary>
+        static Brush ArtShadeFor(string id)
+        {
+            if (!Palettes.TryGetValue(id, out var p)) p = Palettes["anno1404"];
+            var a = HexColor(p[0]);
+            var b = HexColor("#202020");
+            var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(0x38, a.R, a.G, a.B), 0));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(0x99, b.R, b.G, b.B), 0.6));
+            g.GradientStops.Add(new GradientStop(b, 1));
+            g.Freeze();
+            return g;
+        }
+
         void ApplyPalette(string id)
         {
             if (!Palettes.TryGetValue(id, out var p)) p = Palettes["anno1404"];
@@ -196,7 +248,7 @@ namespace AnnoKR.Patcher
             var tint = HexColor(p[2]);
             var shade = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
             shade.GradientStops.Add(new GradientStop(Color.FromArgb(0xEB, tint.R, tint.G, tint.B), 0));
-            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0xCC, tint.R, tint.G, tint.B), 0.42));
+            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0xC7, tint.R, tint.G, tint.B), 0.44));
             shade.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, tint.R, tint.G, tint.B), 1));
             shade.Freeze();
             Resources["TintShade"] = shade;
@@ -212,9 +264,9 @@ namespace AnnoKR.Patcher
                 Edition.Children.Add(new TextBlock
                 {
                     Text = ch.ToString(),
-                    FontSize = 11.5,
-                    FontWeight = FontWeights.Bold,
-                    Margin = new Thickness(0, 0, 2, 0),
+                    FontSize = 12.5,
+                    FontFamily = uiFontSemi,
+                    Margin = new Thickness(0, 0, 2, 0),   // letter-spacing 0.16em
                     Foreground = (Brush)Resources["Accent"],
                 });
         }
@@ -259,7 +311,7 @@ namespace AnnoKR.Patcher
             FolderPath.Text = c.Dir;
             FolderSource.Text = "· " + c.Source;
             ChangeLink.Visibility = row.Module.Ready && !busy ? Visibility.Visible : Visibility.Collapsed;
-            ChangeLink.Text = row.Candidates.Count >= 2 ? "변경 ▾" : "변경";
+            ChangeLink.Content = row.Candidates.Count >= 2 ? "변경 ▾" : "변경";
         }
 
         /// <param name="finished">The action that just finished (its done sentence is shown), or null.</param>
@@ -275,10 +327,37 @@ namespace AnnoKR.Patcher
             SetButton(SecondaryButton, v.SecondaryLabel);
             HintText.Text = v.Hint;
             HintSubText.Text = v.HintSub;
+            ShowStores(row);
 #if DEVBUILD
             MoreButton.Visibility = row.Module.Ready && row.Chosen != null && row.Chosen.Unsupported == null ? Visibility.Visible : Visibility.Collapsed;
 #endif
             ShowPanel(IdlePanel);
+        }
+
+        /// <summary>"게임 없음": one tile per store that sells the game; hidden in every other state.</summary>
+        void ShowStores(GameRow row)
+        {
+            StoreRow.Children.Clear();
+            var links = row.Chosen == null ? GameCatalog.Stores(row.Module.Id) : new StoreLink[0];
+            StorePanel.Visibility = links.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var link in links)
+            {
+                if (!StoreLooks.TryGetValue(link.Store, out var look)) continue;
+                var bg = new LinearGradientBrush(HexColor(look.from), HexColor(look.to), 0);
+                bg.Freeze();
+                var logo = new Image
+                {
+                    Source = LoadAsset("stores/" + link.Store + ".png"),
+                    Height = look.logoHeight,
+                    Stretch = Stretch.Uniform,
+                };
+                RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
+                var tile = new Button { Style = (Style)FindResource("StoreTile"), Background = bg, Content = logo, ToolTip = look.name + "에서 보기" };
+                System.Windows.Automation.AutomationProperties.SetName(tile, look.name);
+                var url = link.Url;
+                tile.Click += (o, e) => OpenUrl(url);
+                StoreRow.Children.Add(tile);
+            }
         }
 
         static void SetButton(Button b, string label)
@@ -496,7 +575,7 @@ namespace AnnoKR.Patcher
             {
                 var header = new StackPanel { Orientation = Orientation.Horizontal };
                 header.Children.Add(new TextBlock { Text = c.Dir });
-                header.Children.Add(new TextBlock { Text = c.Source, Foreground = (Brush)FindResource("Dim"), Margin = new Thickness(8, 0, 0, 0) });
+                header.Children.Add(new TextBlock { Text = c.Source, Foreground = (Brush)FindResource("Dim"), FontSize = 12, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
                 var item = new MenuItem { Header = header };
                 var picked = c;
                 item.Click += (o, ev) => { row.Chosen = picked; Evaluate(row); ShowSelected(); };
@@ -559,6 +638,23 @@ namespace AnnoKR.Patcher
         void Close_Click(object sender, RoutedEventArgs e)
         {
             if (!busy) Close();
+        }
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        /// <summary>Windows 11: ask DWM for the system's rounded window corners (Windows 10 has no such attribute; the
+        /// call fails there and the window keeps square corners).</summary>
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            try
+            {
+                const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2;
+                int pref = DWMWCP_ROUND;
+                DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+            }
+            catch (Exception) { }
         }
 
         protected override void OnClosing(CancelEventArgs e)
