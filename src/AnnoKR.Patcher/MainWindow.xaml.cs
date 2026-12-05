@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -174,6 +175,22 @@ namespace AnnoKR.Patcher
 
         static BitmapSource LoadImage(string id, string file) => LoadAsset(id + "/" + file);
 
+        static readonly Dictionary<string, Cursor> GameCursors = new Dictionary<string, Cursor>();
+
+        /// <summary>The game's own default mouse pointer (Assets/&lt;id&gt;/cursor.cur), or null to keep the system arrow.</summary>
+        static Cursor GameCursor(string id)
+        {
+            if (GameCursors.TryGetValue(id, out var c)) return c;
+            try
+            {
+                var res = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/" + id + "/cursor.cur"));
+                if (res != null) using (var s = res.Stream) c = new Cursor(s);
+            }
+            catch (Exception) { c = null; }   // a missing or unreadable cursor only costs the decoration
+            GameCursors[id] = c;
+            return c;
+        }
+
         static BitmapSource LoadAsset(string path)
         {
             try
@@ -278,6 +295,7 @@ namespace AnnoKR.Patcher
             if (Current == null) return;
             var id = Current.Module.Id;
             ApplyPalette(id);
+            Cursor = GameCursor(id);
             SetEdition(Current.Module.EditionLabel);
             Hero.Source = LoadImage(id, "hero.jpg");
             Logo.Source = LoadImage(id, "logo.png");

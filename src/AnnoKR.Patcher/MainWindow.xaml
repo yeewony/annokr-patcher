@@ -33,7 +33,7 @@
                 <Button x:Name="CloseButton" Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="닫기" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                <Image Source="/Assets/brand/anno-wordmark.png" Height="14" Stretch="Uniform"
+                <Image Source="/Assets/brand/anno-kr.png" Height="18" Stretch="Uniform"
                        RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
                 <TextBlock Text="한글패치" FontFamily="{StaticResource UiFontSemi}" FontSize="13" Margin="12,0,0,0"
                            Foreground="{StaticResource Ink2}" VerticalAlignment="Center" />
