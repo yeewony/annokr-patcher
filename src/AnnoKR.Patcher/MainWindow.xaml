@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:AnnoKR.Patcher"
-        Title="아노 한글패치" Width="880" Height="520" ResizeMode="CanMinimize"
+        Title="아노 한글패치" Width="788" Height="520" ResizeMode="CanMinimize"
         WindowStyle="None" WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{StaticResource Ink}"
         Background="{StaticResource Base}" TextOptions.TextFormattingMode="Display">
@@ -10,70 +10,58 @@
         <!-- per-game palette; MainWindow.ApplyPalette replaces these when the selection changes -->
         <SolidColorBrush x:Key="Accent" Color="#E4B65B" />
         <SolidColorBrush x:Key="AccentInk" Color="#2A1A05" />
-        <LinearGradientBrush x:Key="TintShade" StartPoint="0,0" EndPoint="1,0">
-            <GradientStop Color="#EB201010" Offset="0" />
-            <GradientStop Color="#C7201010" Offset="0.44" />
-            <GradientStop Color="#00201010" Offset="1" />
-        </LinearGradientBrush>
+        <SolidColorBrush x:Key="TintShade" Color="#CC201010" />
+        <SolidColorBrush x:Key="PanelTint" Color="#201010" />
+        <SolidColorBrush x:Key="DragShade" Color="#00202020" />
     </Window.Resources>
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="36" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="0" />
+        <WindowChrome CaptionHeight="56" GlassFrameThickness="0" ResizeBorderThickness="0" CornerRadius="0" />
     </WindowChrome.WindowChrome>
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="36" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="488" />
             <RowDefinition Height="32" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="188" />
+            <ColumnDefinition Width="600" />
+        </Grid.ColumnDefinitions>
 
-        <!-- title bar (same base colour as the pane and footer, no divider) -->
+        <!-- left: brand block (= home) over the game timeline; no title bar, no lines -->
         <DockPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize_Click" ToolTip="최소화" />
-                <Button x:Name="CloseButton" Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="닫기" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                <Image Source="/Assets/brand/anno-kr.png" Height="18" Stretch="Uniform"
-                       RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
-                <TextBlock Text="한글패치" FontFamily="{StaticResource UiFontSemi}" FontSize="13" Margin="12,0,0,0"
-                           Foreground="{StaticResource Ink2}" VerticalAlignment="Center" />
-            </StackPanel>
+            <Button x:Name="BrandButton" DockPanel.Dock="Top" Height="71" Style="{StaticResource BrandButton}" Click="Brand_Click"
+                    WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="처음 화면">
+                <StackPanel>
+                    <Image Source="/Assets/brand/anno-kr.png" Height="26" Stretch="Uniform" HorizontalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <!-- letter-spacing 0.4em: WPF has none, so one TextBlock per character with 3 DIP on each side -->
+                    <StackPanel x:Name="BrandSub" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5,0,0"
+                                TextElement.FontFamily="{StaticResource UiFontSemi}" TextElement.FontSize="15" TextElement.Foreground="#8CFFFFFF">
+                        <TextBlock Text="한" Margin="3,0" /><TextBlock Text="글" Margin="3,0" /><TextBlock Text="패" Margin="3,0" /><TextBlock Text="치" Margin="3,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Button>
+            <ListBox x:Name="GameList" Style="{StaticResource GameList}" ItemContainerStyle="{StaticResource GameRow}"
+                     SelectionChanged="GameList_SelectionChanged" MouseLeave="GameList_MouseLeave" />
         </DockPanel>
 
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="184" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <!-- navigation pane -->
-            <DockPanel Margin="4,4,4,12">
-                <TextBlock DockPanel.Dock="Top" Text="게임" FontFamily="{StaticResource UiFontSemi}" FontSize="13" LineHeight="16"
-                           LineStackingStrategy="BlockLineHeight" Foreground="{StaticResource Dim}" Margin="12,4,12,8" />
-                <local:KeepAllText DockPanel.Dock="Bottom" Text="Ubisoft와 관련이 없는 비공식 팬 프로젝트입니다." TextElement.FontSize="12" LineHeight="16"
-                                   TextElement.Foreground="{StaticResource Faint}" Margin="12,0,12,0" />
-                <ListBox x:Name="GameList" Style="{StaticResource GameList}" ItemContainerStyle="{StaticResource GameRow}"
-                         SelectionChanged="GameList_SelectionChanged" />
-            </DockPanel>
-
-            <!-- selected game: a layer over the base with only its top-left corner rounded (Windows 11 page) -->
-            <Grid Grid.Column="1" Background="{StaticResource Layer}">
-                <Grid.Clip>
-                    <PathGeometry Figures="M0,8 A8,8 0 0 1 8,0 L696,0 L696,452 L0,452 Z" />
-                </Grid.Clip>
-                <Image x:Name="Hero" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <!-- right: selected game; its menu picture continues from the selected row on the left -->
+        <Grid x:Name="GamePanel" Grid.Column="1" Background="{DynamicResource PanelTint}" ClipToBounds="True">
+            <Canvas IsHitTestVisible="False">
+                <Image x:Name="Hero" Canvas.Left="-188" Width="788" Height="488" Stretch="UniformToFill"
                        RenderOptions.BitmapScalingMode="HighQuality" />
-                <Rectangle Fill="{DynamicResource TintShade}" />
-                <Rectangle>
-                    <Rectangle.Fill>
-                        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
-                            <GradientStop Color="#E6141414" Offset="0" />
-                            <GradientStop Color="#00141414" Offset="0.45" />
-                        </LinearGradientBrush>
-                    </Rectangle.Fill>
-                </Rectangle>
+            </Canvas>
+            <Rectangle Fill="{DynamicResource TintShade}" IsHitTestVisible="False" />
+            <Rectangle IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                        <GradientStop Color="#E6141414" Offset="0" />
+                        <GradientStop Color="#00141414" Offset="0.45" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
 
-                <StackPanel Margin="36,32,0,0" Width="468" HorizontalAlignment="Left">
+                <StackPanel Margin="46,32,0,0" Width="500" HorizontalAlignment="Left">
                     <local:TextPanel x:Name="Edition" Orientation="Horizontal" Height="16" />
                     <!-- logos are trimmed to their ink; a fixed-height box with the logo sitting on its bottom keeps every game's stack in place -->
                     <Grid Height="88" Margin="0,8,0,8">
@@ -159,15 +147,40 @@
                                  FontFamily="{StaticResource MonoFont}" FontSize="11.5" Padding="8,6" />
                     </StackPanel>
                 </StackPanel>
-            </Grid>
         </Grid>
 
-        <!-- footer (no divider, caption text) -->
-        <DockPanel Grid.Row="2" Margin="14,0">
-            <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="13" Foreground="{StaticResource Dim}" VerticalAlignment="Center" />
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="사이트" Style="{StaticResource LinkButton}" Click="Site_Click" />
-                <Button Content="번역 오류 제보" Style="{StaticResource LinkButton}" Margin="12,-2,-4,-2" Click="Report_Click" />
+        <!-- home: shown when no game is selected (brand block clicked) -->
+        <Grid x:Name="HomePanel" Grid.Column="1" Background="#1A1A1A" Visibility="Collapsed">
+            <StackPanel Margin="46,0,46,0" VerticalAlignment="Center">
+                <Image Source="/Assets/brand/anno-kr.png" Height="52" Stretch="Uniform" HorizontalAlignment="Left"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <local:KeepAllText Margin="0,24,0,0" TextElement.FontSize="16" LineHeight="26" TextElement.Foreground="{StaticResource Ink2}" MaxWidth="460"
+                                   HorizontalAlignment="Left" Text="아노 1404 · 2070 · 2205를 한국어로. 왼쪽에서 게임을 고르세요." />
+                <local:KeepAllText Margin="0,10,0,0" TextElement.FontSize="13" LineHeight="19" TextElement.Foreground="{StaticResource Dim}" MaxWidth="460"
+                                   HorizontalAlignment="Left" Text="패처는 내 PC에 있는 게임 파일로 한글판을 만들고, 원본은 따로 보관해 언제든 되돌릴 수 있습니다." />
+                <TextBlock Margin="0,28,0,0" FontSize="12" Foreground="{StaticResource Faint}" Text="Ubisoft와 관련이 없는 비공식 팬 프로젝트입니다." />
+            </StackPanel>
+        </Grid>
+
+        <!-- drag band: the top of the window darkens into the game's tint so it reads as a handle -->
+        <Rectangle Grid.Column="1" Height="56" VerticalAlignment="Top" Fill="{DynamicResource DragShade}" IsHitTestVisible="False" />
+        <Button x:Name="CloseButton" Grid.Column="1" Style="{StaticResource FloatClose}" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Click="Close_Click" ToolTip="닫기" AutomationProperties.Name="닫기" WindowChrome.IsHitTestVisibleInChrome="True" />
+
+        <!-- footer: no lines; under the timeline it keeps the base colour, then fades a little darker -->
+        <DockPanel Grid.Row="1" Grid.ColumnSpan="2">
+            <DockPanel.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="788,0" MappingMode="Absolute">
+                    <GradientStop Color="#202020" Offset="0" />
+                    <GradientStop Color="#202020" Offset="0.2386" />
+                    <GradientStop Color="#161616" Offset="0.3147" />
+                    <GradientStop Color="#161616" Offset="1" />
+                </LinearGradientBrush>
+            </DockPanel.Background>
+            <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="12" Foreground="#6BFFFFFF" VerticalAlignment="Center" Margin="0,0,16,0" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="9,0,0,0">
+                <Button Content="배포 사이트" Style="{StaticResource FooterLink}" Click="Site_Click" />
+                <Button Content="번역 오류 제보" Style="{StaticResource FooterLink}" Margin="10,0,0,0" Click="Report_Click" />
             </StackPanel>
         </DockPanel>
     </Grid>

@@ -286,13 +286,23 @@
             </Setter>
         </Style>
 
-        <!-- left game list (navigation pane) -->
+        <BooleanToVisibilityConverter x:Key="BoolVis" />
+
+        <!-- left game timeline: one row per game, the rows share the height evenly, no lines between them -->
         <Style x:Key="GameList" TargetType="ListBox">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="1" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBox">
@@ -301,86 +311,207 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- Row 176 wide, radius 4. Selected: the game's icon blown up and blurred behind the row, under a gradient from the
-             row's own accent to the base colour (mockup variant B). Hover on another row shows that art faintly. -->
+        <!-- Timeline row (canvas final B6 / GameTimeline). Selected: the game's menu picture laid out over the whole window
+             frame, so the row and the right panel show one continuous picture under one shade. Others: the picture greyed
+             and darkened. The year logo of the "lit" row (hovered, else selected) grows to 120 %. -->
         <Style x:Key="GameRow" TargetType="ListBoxItem">
             <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocus}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessName}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <!-- 44 high; a state line too long for one line makes the row taller instead of being cut off -->
-                        <Grid x:Name="root" Width="176" MinHeight="44">
-                            <Grid.OpacityMask>
-                                <VisualBrush Stretch="None">
-                                    <VisualBrush.Visual>
-                                        <Border Background="Black" CornerRadius="4"
-                                                Width="{Binding ActualWidth, ElementName=root}" Height="{Binding ActualHeight, ElementName=root}" />
-                                    </VisualBrush.Visual>
-                                </VisualBrush>
-                            </Grid.OpacityMask>
-                            <Border x:Name="bg" Background="Transparent" />
-                            <Grid x:Name="art" Opacity="0" IsHitTestVisible="False" ClipToBounds="True">
-                                <!-- the icon at 140 % of the row (plus bleed), 20 % from the left, centred on a 44 px row; a Canvas so
-                                     the big picture does not make the row taller -->
-                                <Canvas>
-                                    <Image Source="{Binding IconArt}" Width="330" Height="330" Canvas.Left="-49" Canvas.Top="-143" Stretch="UniformToFill"
-                                           RenderOptions.BitmapScalingMode="LowQuality">
-                                        <Image.Effect>
-                                            <BlurEffect Radius="40" KernelType="Gaussian" RenderingBias="Performance" />
-                                        </Image.Effect>
-                                    </Image>
-                                </Canvas>
-                                <Rectangle Fill="{Binding ArtShade}" />
+                        <Grid x:Name="root" ClipToBounds="True" Background="#202020">
+                            <Grid x:Name="cover" IsHitTestVisible="False">
+                                <Image Source="{Binding ArtGray}" Stretch="UniformToFill" Opacity="0.55" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <Image x:Name="coverLit" Source="{Binding ArtColor}" Stretch="UniformToFill" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality" />
                             </Grid>
-                            <Grid Margin="10,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="24" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <!-- dimmed rows: 60% opacity and 60% saturation (colour icon at 0.6 over a grey copy) -->
-                                <Grid x:Name="icon" Width="24" Height="24" Opacity="0.6" VerticalAlignment="Center">
-                                    <Grid.Clip>
-                                        <RectangleGeometry Rect="0,0,24,24" RadiusX="4" RadiusY="4" />
-                                    </Grid.Clip>
-                                    <Image Source="{Binding IconGray}" RenderOptions.BitmapScalingMode="HighQuality" />
-                                    <Image x:Name="iconColor" Source="{Binding Icon}" Opacity="0.6" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <Canvas x:Name="frame" Visibility="Collapsed" IsHitTestVisible="False">
+                                <Image Source="{Binding Hero}" Width="788" Height="488" Canvas.Top="{Binding ArtTop}" Stretch="UniformToFill"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Canvas>
+                            <Rectangle x:Name="shade" IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#E0141414" Offset="0" />
+                                        <GradientStop Color="#99141414" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Rectangle x:Name="shadeHover" Fill="{Binding HoverShade}" Visibility="Collapsed" IsHitTestVisible="False" />
+                            <Rectangle x:Name="shadeSel" Fill="{Binding SeamShade}" Visibility="Collapsed" IsHitTestVisible="False" />
+                            <!-- very soft inner shadows on the other rows, so the selected one reads as raised and joined to the panel -->
+                            <Rectangle x:Name="edgeR" Width="12" HorizontalAlignment="Right" IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#00000000" Offset="0" />
+                                        <GradientStop Color="#73000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Rectangle Height="12" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="{Binding BelowSel, Converter={StaticResource BoolVis}}">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                                        <GradientStop Color="#00000000" Offset="0" />
+                                        <GradientStop Color="#80000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Rectangle Height="12" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="{Binding AboveSel, Converter={StaticResource BoolVis}}">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#00000000" Offset="0" />
+                                        <GradientStop Color="#80000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <StackPanel Margin="16,0,12,0" VerticalAlignment="Center">
+                                <Grid Width="160" Height="36" HorizontalAlignment="Left">
+                                    <Grid x:Name="year" HorizontalAlignment="Left" VerticalAlignment="Center" RenderTransformOrigin="0,0.5">
+                                        <Grid.RenderTransform>
+                                            <ScaleTransform x:Name="ys" ScaleX="1" ScaleY="1" />
+                                        </Grid.RenderTransform>
+                                        <Image x:Name="yearGray" Source="{Binding YearGray}" Height="{Binding YearHeight}" Opacity="0.6" RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <Image x:Name="yearColor" Source="{Binding YearColor}" Height="{Binding YearHeight}" Opacity="0" RenderOptions.BitmapScalingMode="HighQuality">
+                                            <Image.Effect>
+                                                <DropShadowEffect Color="{Binding GlowColor}" ShadowDepth="0" BlurRadius="10" Opacity="{Binding GlowOpacity}" />
+                                            </Image.Effect>
+                                        </Image>
+                                    </Grid>
                                 </Grid>
-                                <StackPanel Grid.Column="1" Margin="10,0,10,0" VerticalAlignment="Center">
-                                    <TextBlock x:Name="name" Text="{Binding Name}" FontFamily="{StaticResource UiFontSemi}" FontSize="14"
-                                               LineHeight="19" LineStackingStrategy="BlockLineHeight"
-                                               Foreground="{StaticResource Ink2}" TextTrimming="None" />
-                                    <local:KeepAllText Text="{Binding StateLine}" TextElement.FontSize="12.5" LineHeight="17"
-                                                       TextElement.Foreground="{StaticResource Dim}" />
+                                <StackPanel x:Name="status" Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Ellipse Width="6" Height="6" Fill="{Binding DotBrush}" Margin="0,1,6,0" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="st" Text="{Binding StateLine}" FontSize="12.5" Foreground="#8CFFFFFF" VerticalAlignment="Center">
+                                        <TextBlock.Effect>
+                                            <DropShadowEffect Color="Black" Direction="270" ShadowDepth="1" BlurRadius="3" Opacity="0.8" />
+                                        </TextBlock.Effect>
+                                    </TextBlock>
                                 </StackPanel>
-                                <Ellipse Grid.Column="2" Width="8" Height="8" Fill="{Binding DotBrush}" VerticalAlignment="Center" />
-                            </Grid>
+                            </StackPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Lit}" Value="True">
+                                <Setter TargetName="coverLit" Property="Opacity" Value="1" />
+                                <Setter TargetName="shadeHover" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="shade" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="yearGray" Property="Opacity" Value="0" />
+                                <Setter TargetName="yearColor" Property="Opacity" Value="1" />
+                                <Setter TargetName="st" Property="Foreground" Value="#D9FFFFFF" />
+                                <Setter TargetName="status" Property="Margin" Value="0,9,0,0" />
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ys" Storyboard.TargetProperty="ScaleX" To="1.2" Duration="0:0:0.22">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="ys" Storyboard.TargetProperty="ScaleY" To="1.2" Duration="0:0:0.22">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                                <DataTrigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ys" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.22">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="ys" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.22">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.ExitActions>
+                            </DataTrigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="cover" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="frame" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="shade" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="shadeHover" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="shadeSel" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="edgeR" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="yearGray" Property="Opacity" Value="0" />
+                                <Setter TargetName="yearColor" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- top-left brand block: ANNO KR logo + 한글패치, doubles as the home button -->
+        <Style x:Key="BrandButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocus}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border Background="{TemplateBinding Background}" />
+                            <Border x:Name="hover" Background="#0DFFFFFF" Opacity="0" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="icon" Property="Opacity" Value="1" />
-                                <Setter TargetName="iconColor" Property="Opacity" Value="1" />
+                                <Setter TargetName="hover" Property="Opacity" Value="1" />
                             </Trigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsMouseOver" Value="True" />
-                                    <Condition Property="IsSelected" Value="False" />
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="bg" Property="Background" Value="{StaticResource SubtleHover}" />
-                                <Setter TargetName="art" Property="Opacity" Value="0.35" />
-                            </MultiTrigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="art" Property="Opacity" Value="1" />
-                                <Setter TargetName="icon" Property="Opacity" Value="1" />
-                                <Setter TargetName="iconColor" Property="Opacity" Value="1" />
-                                <Setter TargetName="name" Property="Foreground" Value="{StaticResource Ink}" />
-                                <Setter TargetName="name" Property="Effect">
-                                    <Setter.Value>
-                                        <DropShadowEffect Color="Black" Direction="270" ShadowDepth="1" BlurRadius="4" Opacity="0.53" />
-                                    </Setter.Value>
-                                </Setter>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- close button floating on the picture (no title bar): glyph with a soft shadow, red on hover -->
+        <Style x:Key="FloatClose" TargetType="Button">
+            <Setter Property="Width" Value="46" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocus}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="Transparent">
+                            <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{TemplateBinding Foreground}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock.Effect>
+                                    <DropShadowEffect Color="Black" Direction="270" ShadowDepth="1" BlurRadius="4" Opacity="0.9" />
+                                </TextBlock.Effect>
+                            </TextBlock>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#C42B1C" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#C7C42B1C" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{StaticResource Faint}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- footer link: quiet grey text, white with a subtle fill on hover -->
+        <Style x:Key="FooterLink" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocus}" />
+            <Setter Property="Foreground" Value="#9EFFFFFF" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="Transparent" CornerRadius="4" Padding="7,0" Height="24">
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="False" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{StaticResource SubtleHover}" />
+                                <Setter Property="Foreground" Value="White" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

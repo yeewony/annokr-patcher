@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -41,17 +42,32 @@ namespace AnnoKR.Patcher
         public Exception Error;
 
         public string Name => Module.Title;
-        public ImageSource Icon { get; set; }
-        public ImageSource IconGray { get; set; }
-        /// <summary>Saturated icon blown up and blurred behind the row when it is selected (or hovered, faintly).</summary>
-        public ImageSource IconArt { get; set; }
-        /// <summary>Gradient over that art: this game's accent fading into the pane colour.</summary>
-        public Brush ArtShade { get; set; }
+        public string AccessName => Module.Title + ", " + StateLine;
+        /// <summary>The game's menu picture: laid over the whole window frame when the row is selected.</summary>
+        public ImageSource Hero { get; set; }
+        /// <summary>Small copies of the picture used as the row cover when not selected (hovered = colour).</summary>
+        public ImageSource ArtColor { get; set; }
+        public ImageSource ArtGray { get; set; }
+        public ImageSource YearColor { get; set; }
+        public ImageSource YearGray { get; set; }
+        public double YearHeight { get; set; }
+        /// <summary>Row's offset inside the window frame (negative), so the selected row continues the panel's picture.</summary>
+        public double ArtTop { get; set; }
+        public Brush SeamShade { get; set; }
+        public Brush HoverShade { get; set; }
+        public Color GlowColor { get; set; }
 
         string stateLine;
         Brush dotBrush;
-        public string StateLine { get => stateLine; set { stateLine = value; Changed("StateLine"); } }
+        bool lit, aboveSel, belowSel;
+        double glowOpacity;
+        public string StateLine { get => stateLine; set { stateLine = value; Changed("StateLine"); Changed("AccessName"); } }
         public Brush DotBrush { get => dotBrush; set { dotBrush = value; Changed("DotBrush"); } }
+        /// <summary>Hovered row, or the selected one when the mouse is elsewhere: big colour year logo.</summary>
+        public bool Lit { get => lit; set { if (lit != value) { lit = value; Changed("Lit"); } } }
+        public bool AboveSel { get => aboveSel; set { if (aboveSel != value) { aboveSel = value; Changed("AboveSel"); } } }
+        public bool BelowSel { get => belowSel; set { if (belowSel != value) { belowSel = value; Changed("BelowSel"); } } }
+        public double GlowOpacity { get => glowOpacity; set { if (glowOpacity != value) { glowOpacity = value; Changed("GlowOpacity"); } } }
 
         public event PropertyChangedEventHandler PropertyChanged;
         void Changed(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -110,15 +126,27 @@ namespace AnnoKR.Patcher
             StepList.ItemsSource = steps;
 
             var payload = PatcherPayload.FromEmbedded();
-            VersionText.Text = "패처 v" + PatcherPayload.PatcherVersion + (payload.Anno1404 != null ? " · 1404 v" + payload.Anno1404.Version : "");
+            VersionText.Text = "패처  v" + PatcherPayload.PatcherVersion;
 
-            foreach (var m in GameCatalog.All(payload))
+            var modules = GameCatalog.All(payload).ToList();
+            double rowH = (BodyHeight - BrandHeight) / Math.Max(1, modules.Count);
+            for (int i = 0; i < modules.Count; i++)
             {
+                var m = modules[i];
                 var row = new GameRow { Module = m };
-                row.Icon = LoadImage(m.Id, "icon.png");
-                row.IconGray = Grey(row.Icon as BitmapSource);
-                row.IconArt = Saturate(row.Icon as BitmapSource, 1.3);
-                row.ArtShade = ArtShadeFor(m.Id);
+                var hero = LoadImage(m.Id, "hero.jpg");
+                var small = LoadAsset(m.Id + "/hero.jpg", 480);
+                row.Hero = hero;
+                row.ArtColor = small;
+                row.ArtGray = Saturate(small, 0.3);
+                row.YearColor = LoadImage(m.Id, "year.png");
+                row.YearGray = Grey(row.YearColor as BitmapSource);
+                row.YearHeight = YearHeights.TryGetValue(m.Id, out var yh) ? yh : 28;
+                row.ArtTop = -(BrandHeight + i * rowH);
+                var p = PaletteFor(m.Id);
+                row.SeamShade = SeamShade(HexColor(p[2]), 0);
+                row.HoverShade = HoverShade(HexColor(p[0]));
+                row.GlowColor = HexColor(p[0]);
                 try { row.Candidates = GameLocator.Find(m, env).ToList(); }
                 catch (Exception) { }   // not found = the "pick a folder" screen
                 row.Chosen = row.Candidates.FirstOrDefault();
@@ -129,6 +157,42 @@ namespace AnnoKR.Patcher
             var first = GameCatalog.InitialGame(rows.Select(r => r.Module).ToList(),
                                                 m => rows.First(r => r.Module == m).Chosen != null, select);
             GameList.SelectedItem = rows.FirstOrDefault(r => r.Module == first);
+            GameList.MouseMove += GameList_MouseMove;
+        }
+
+        // ---- timeline hover ----
+
+        GameRow hovered;
+
+        void GameList_MouseMove(object sender, MouseEventArgs e)
+        {
+            var item = ItemsControl.ContainerFromElement(GameList, e.OriginalSource as DependencyObject) as ListBoxItem;
+            var row = item?.DataContext as GameRow;
+            if (row == hovered) return;
+            hovered = row;
+            UpdateRowFlags();
+        }
+
+        void GameList_MouseLeave(object sender, MouseEventArgs e)
+        {
+            hovered = null;
+            UpdateRowFlags();
+        }
+
+        /// <summary>Lit = hovered row, else the selected one; the rows next to the selected one get a soft shadow toward it.</summary>
+        void UpdateRowFlags()
+        {
+            var sel = Current;
+            var focus = hovered ?? sel;
+            int si = sel == null ? -1 : rows.IndexOf(sel);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var r = rows[i];
+                r.Lit = r == focus;
+                r.GlowOpacity = r == sel ? 0.45 : 0;
+                r.AboveSel = si >= 0 && i == si - 1;
+                r.BelowSel = si >= 0 && i == si + 1;
+            }
         }
 
         // ---- state ----
@@ -191,13 +255,14 @@ namespace AnnoKR.Patcher
             return c;
         }
 
-        static BitmapSource LoadAsset(string path)
+        static BitmapSource LoadAsset(string path, int decodeWidth = 0)
         {
             try
             {
                 var bmp = new BitmapImage();
                 bmp.BeginInit();
                 bmp.UriSource = new Uri("pack://application:,,,/Assets/" + path);
+                if (decodeWidth > 0) bmp.DecodePixelWidth = decodeWidth;
                 bmp.CacheOption = BitmapCacheOption.OnLoad;
                 bmp.EndInit();
                 bmp.Freeze();
@@ -243,32 +308,71 @@ namespace AnnoKR.Patcher
             return result;
         }
 
-        /// <summary>Row art gradient (mockup variant B): accent at 22 % → pane colour at 60 % (stop 0.6) → pane colour.</summary>
-        static Brush ArtShadeFor(string id)
+        const double BodyHeight = 488, BrandHeight = 71, NavWidth = 188, FrameWidth = 788;
+
+        /// <summary>Year-logo heights in the timeline (the logos have different proportions).</summary>
+        static readonly Dictionary<string, double> YearHeights = new Dictionary<string, double>
         {
-            if (!Palettes.TryGetValue(id, out var p)) p = Palettes["anno1404"];
-            var a = HexColor(p[0]);
-            var b = HexColor("#202020");
+            { "anno1404", 36 }, { "anno2070", 25 }, { "anno2205", 28 },
+        };
+
+        static string[] PaletteFor(string id) => Palettes.TryGetValue(id, out var p) ? p : Palettes["anno1404"];
+
+        static Color Alpha(Color c, double a) => Color.FromArgb((byte)Math.Round(a * 255), c.R, c.G, c.B);
+
+        /// <summary>The shade over the game's picture, in window coordinates (x = 0 at the window's left edge), so the selected
+        /// row and the right panel darken as one picture: darker under the timeline, a lighter seam at the timeline edge,
+        /// darker again behind the text, clear on the right. <paramref name="left"/> = the element's x in the window.</summary>
+        static Brush SeamShade(Color tint, double left)
+        {
+            var g = new LinearGradientBrush
+            {
+                MappingMode = BrushMappingMode.Absolute,
+                StartPoint = new Point(-left, 0),
+                EndPoint = new Point(FrameWidth - left, 0),
+            };
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 0.8), 0));
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 0.5), NavWidth / FrameWidth));
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 0.8), 236 / FrameWidth));
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 0.72), 0.59));
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 0), 1));
+            g.Freeze();
+            return g;
+        }
+
+        /// <summary>Hovered (not selected) row: dark on the left, lighter, then a hint of the game's accent at the edge.</summary>
+        static Brush HoverShade(Color accent)
+        {
+            var dark = HexColor("#101010");
             var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-            g.GradientStops.Add(new GradientStop(Color.FromArgb(0x38, a.R, a.G, a.B), 0));
-            g.GradientStops.Add(new GradientStop(Color.FromArgb(0x99, b.R, b.G, b.B), 0.6));
-            g.GradientStops.Add(new GradientStop(b, 1));
+            g.GradientStops.Add(new GradientStop(Alpha(dark, 0.78), 0));
+            g.GradientStops.Add(new GradientStop(Alpha(dark, 0.35), 0.7));
+            g.GradientStops.Add(new GradientStop(Alpha(accent, 0.18), 1));
+            g.Freeze();
+            return g;
+        }
+
+        /// <summary>Top band of the right side: the tint thick at the top, fading out, so it reads as the place to drag the window.</summary>
+        static Brush DragShade(Color tint)
+        {
+            var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 1), 0));
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 0.85), 0.4));
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 0.4), 0.75));
+            g.GradientStops.Add(new GradientStop(Alpha(tint, 0), 1));
             g.Freeze();
             return g;
         }
 
         void ApplyPalette(string id)
         {
-            if (!Palettes.TryGetValue(id, out var p)) p = Palettes["anno1404"];
+            var p = PaletteFor(id);
             Resources["Accent"] = Hex(p[0]);
             Resources["AccentInk"] = Hex(p[1]);
             var tint = HexColor(p[2]);
-            var shade = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
-            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0xEB, tint.R, tint.G, tint.B), 0));
-            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0xC7, tint.R, tint.G, tint.B), 0.44));
-            shade.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, tint.R, tint.G, tint.B), 1));
-            shade.Freeze();
-            Resources["TintShade"] = shade;
+            Resources["PanelTint"] = Hex(p[2]);
+            Resources["TintShade"] = SeamShade(tint, NavWidth);
+            Resources["DragShade"] = DragShade(tint);
         }
 
         /// <summary>Edition label in spaced capitals (WPF has no letter-spacing, so one TextBlock per character; UI Automation sees the whole label).</summary>
@@ -292,15 +396,35 @@ namespace AnnoKR.Patcher
 
         void GameList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (Current == null) return;
+            UpdateRowFlags();
+            if (Current == null) { ShowHome(); return; }
+            ShowHome(false);
             var id = Current.Module.Id;
             ApplyPalette(id);
             Cursor = GameCursor(id);
             SetEdition(Current.Module.EditionLabel);
-            Hero.Source = LoadImage(id, "hero.jpg");
+            Hero.Source = Current.Hero;
             Logo.Source = LoadImage(id, "logo.png");
             Logo.ToolTip = Current.Module.Title;
             ShowSelected();
+        }
+
+        /// <summary>Home (brand block): no game selected, a short introduction instead of the game panel.</summary>
+        void ShowHome(bool home = true)
+        {
+            HomePanel.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
+            GamePanel.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+            BrandButton.Background = home ? Hex("#14FFFFFF") : Brushes.Transparent;
+            TextElement.SetForeground(BrandSub, home ? Hex("#E6FFFFFF") : Hex("#8CFFFFFF"));
+            if (!home) return;
+            Cursor = null;
+            Resources["DragShade"] = DragShade(HexColor("#202020"));
+        }
+
+        void Brand_Click(object sender, RoutedEventArgs e)
+        {
+            if (busy) return;
+            GameList.SelectedItem = null;
         }
 
         void ShowPanel(UIElement panel)
@@ -497,6 +621,7 @@ namespace AnnoKR.Patcher
             busy = true;
             CloseButton.IsEnabled = false;
             GameList.IsEnabled = false;
+            BrandButton.IsEnabled = false;
             ChangeLink.Visibility = Visibility.Collapsed;
             row.StateLine = title.TrimEnd('…').Replace("하는 중", " 중");
             row.DotBrush = DotWarn;
@@ -519,6 +644,7 @@ namespace AnnoKR.Patcher
             busy = false;
             CloseButton.IsEnabled = true;
             GameList.IsEnabled = true;
+            BrandButton.IsEnabled = true;
             Evaluate(row);
             if (failed != null) { ShowFolder(row); ShowError(failed); return; }
             Mark(stepNames.Length, null);
@@ -651,7 +777,6 @@ namespace AnnoKR.Patcher
 
         void Report_Click(object sender, RoutedEventArgs e) => OpenUrl(SiteLinks.Report(Current?.Module.Id ?? "anno1404"));
 
-        void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
         void Close_Click(object sender, RoutedEventArgs e)
         {
