@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AnnoKR.Core.Games.Anno1404;
+using AnnoKR.Core.Games.Anno2070;
+using AnnoKR.Core.Games.Anno2205;
 
 namespace AnnoKR.Core.Games
 {
@@ -16,8 +18,12 @@ namespace AnnoKR.Core.Games
             return new[]
             {
                 m1404,
-                new PendingModule("anno2070", "Anno 2070", "", "Anno5.exe", 48240, null, new[] { "Anno5" }),
-                new PendingModule("anno2205", "Anno 2205", "", @"Bin\Win64\Anno2205.exe", 375910, 1253, new[] { "Anno2205", "Anno2205_plus" }),
+                p.Anno2070 != null
+                    ? (IGameModule)new Anno2070Module(p.Anno2070)
+                    : new PendingModule("anno2070", "Anno 2070", "", "Anno5.exe", 48240, null, new[] { "Anno5" }),
+                p.Anno2205 != null
+                    ? (IGameModule)new Anno2205Module(p.Anno2205)
+                    : new PendingModule("anno2205", "Anno 2205", "", @"Bin\Win64\Anno2205.exe", 375910, 1253, new[] { "Anno2205", "Anno2205_plus" }),
             };
         }
 

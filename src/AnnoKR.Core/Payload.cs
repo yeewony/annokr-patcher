@@ -6,6 +6,8 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using AnnoKR.Core.Games.Anno1404;
+using AnnoKR.Core.Games.Anno2070;
+using AnnoKR.Core.Games.Anno2205;
 
 namespace AnnoKR.Core
 {
@@ -17,6 +19,10 @@ namespace AnnoKR.Core
 
         /// <summary>null when the zip has no games/anno1404/ folder.</summary>
         public Payload1404 Anno1404;
+        /// <summary>null when the zip has no games/anno2070/ folder.</summary>
+        public Payload2070 Anno2070;
+        /// <summary>null when the zip has no games/anno2205/ folder.</summary>
+        public Payload2205 Anno2205;
 
         public static PatcherPayload Load(Stream zip)
         {
@@ -32,14 +38,20 @@ namespace AnnoKR.Core
 
             var result = new PatcherPayload();
             var sub = SubFolder(files, Payload1404.ZipFolder);
-            if (sub.Count > 0)
-            {
-                if (!sub.TryGetValue("version.txt", out var v) ||
-                    !int.TryParse(Encoding.ASCII.GetString(v).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int version))
-                    throw new InvalidDataException("payload: " + Payload1404.ZipFolder + "version.txt missing or not a number");
-                result.Anno1404 = Payload1404.FromFiles(sub, version);
-            }
+            if (sub.Count > 0) result.Anno1404 = Payload1404.FromFiles(sub, ReadVersion(sub, Payload1404.ZipFolder));
+            sub = SubFolder(files, Payload2070.ZipFolder);
+            if (sub.Count > 0) result.Anno2070 = Payload2070.FromFiles(sub, ReadVersion(sub, Payload2070.ZipFolder));
+            sub = SubFolder(files, Payload2205.ZipFolder);
+            if (sub.Count > 0) result.Anno2205 = Payload2205.FromFiles(sub, ReadVersion(sub, Payload2205.ZipFolder));
             return result;
+        }
+
+        static int ReadVersion(Dictionary<string, byte[]> sub, string folder)
+        {
+            if (!sub.TryGetValue("version.txt", out var v) ||
+                !int.TryParse(Encoding.ASCII.GetString(v).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int version))
+                throw new InvalidDataException("payload: " + folder + "version.txt missing or not a number");
+            return version;
         }
 
         static Dictionary<string, byte[]> SubFolder(Dictionary<string, byte[]> files, string prefix) =>

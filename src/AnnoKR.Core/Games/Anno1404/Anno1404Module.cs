@@ -66,7 +66,7 @@ namespace AnnoKR.Core.Games.Anno1404
         public IEnumerable<string> Byproducts(string root) =>
             new[] { Path.Combine(root, FontDir, "warm_fonts.bin") }.Concat(Directory.GetFiles(root, "annokr_hook_*.log"));
 
-        public BuildStats Build(string inputRoot, string outputRoot, IProgress<string> progress) =>
+        public BuildStats Build(string inputRoot, string gameRoot, string outputRoot, IProgress<string> progress) =>
             PatchBuilder.Build(GameFiles.In(inputRoot), GameFiles.In(outputRoot), payload, progress);
 
         public void Verify(string outputRoot) => PatchBuilder.Verify(GameFiles.In(outputRoot), payload);

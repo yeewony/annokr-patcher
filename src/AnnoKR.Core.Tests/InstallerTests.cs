@@ -371,7 +371,7 @@ namespace AnnoKR.Core.Tests
             public bool IsOurProxyDll(string path) => m.IsOurProxyDll(path);
             public IEnumerable<string> Byproducts(string root) => m.Byproducts(root);
             public IReadOnlyList<KnownEdition> KnownEditions => m.KnownEditions;
-            public BuildStats Build(string inputRoot, string outputRoot, IProgress<string> progress) => m.Build(inputRoot, outputRoot, progress);
+            public BuildStats Build(string inputRoot, string gameRoot, string outputRoot, IProgress<string> progress) => m.Build(inputRoot, gameRoot, outputRoot, progress);
             public void Verify(string outputRoot) => m.Verify(outputRoot);
             public List<string> FindTraces(string root, ICollection<string> only = null) => m.FindTraces(root, only);
             public string UnsupportedEdition(string dir) => m.UnsupportedEdition(dir);

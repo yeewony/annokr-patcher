@@ -241,7 +241,7 @@ namespace AnnoKR.Core
 
                 progress?.Report("패치 파일 만들기");
                 if (Directory.Exists(tmp)) DeleteDir(tmp);
-                module.Build(BackupDir, tmp, progress);
+                module.Build(BackupDir, root, tmp, progress);
                 module.Verify(tmp);
 
                 progress?.Report("게임 파일 교체");
@@ -431,7 +431,7 @@ namespace AnnoKR.Core
             BuildStats stats = null;
             if (traces.Count == 0)
             {
-                stats = module.Build(input, outDir, progress);
+                stats = module.Build(input, root, outDir, progress);
                 module.Verify(outDir);
             }
             var report = DryRunReport.Render(module.Title, root, source, module.DataVersion, stats, sha, edition,

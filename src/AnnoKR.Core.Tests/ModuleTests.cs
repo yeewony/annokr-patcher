@@ -103,7 +103,7 @@ namespace AnnoKR.Core.Tests
             Assert.AreEqual(0, m.KnownEditions.Count);
             Assert.AreEqual(0, m.DataVersion);
             Assert.IsNull(m.GameVersion(Fixtures.TempDir()));
-            Assert.ThrowsException<NotSupportedException>(() => m.Build(dir, dir, null));
+            Assert.ThrowsException<NotSupportedException>(() => m.Build(dir, dir, dir, null));
             Assert.ThrowsException<NotSupportedException>(() => m.Verify(dir));
             CollectionAssert.AreEqual(new[] { "Anno2205", "Anno2205_plus" }, m.ProcessNames);
             Assert.AreEqual(1253, m.UbisoftInstallId);

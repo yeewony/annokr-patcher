@@ -70,7 +70,7 @@ namespace AnnoKR.Core.Tests
             public bool IsOurProxyDll(string path) => throw new NotImplementedException();
             public IEnumerable<string> Byproducts(string root) => throw new NotImplementedException();
             public IReadOnlyList<KnownEdition> KnownEditions => throw new NotImplementedException();
-            public BuildStats Build(string inputRoot, string outputRoot, IProgress<string> progress) => throw new NotImplementedException();
+            public BuildStats Build(string inputRoot, string gameRoot, string outputRoot, IProgress<string> progress) => throw new NotImplementedException();
             public void Verify(string outputRoot) => throw new NotImplementedException();
             public List<string> FindTraces(string root, ICollection<string> only = null) => throw new NotImplementedException();
         }

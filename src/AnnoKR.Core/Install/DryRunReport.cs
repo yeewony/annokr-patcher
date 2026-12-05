@@ -34,7 +34,8 @@ namespace AnnoKR.Core
                 sb.AppendLine("번역 파일: " + s.LocaFiles);
                 sb.AppendLine("번역 적용 키: " + s.KeysApplied);
                 sb.AppendLine("원본에 없어 건너뛴 키: " + s.KeysMissingInOriginal);
-                sb.AppendLine("경고 화면 문장: " + s.HeLines);
+                if (s.HeLines > 0) sb.AppendLine("경고 화면 문장: " + s.HeLines);
+                if (s.Fonts > 0) sb.AppendLine("한글 글꼴을 넣는 게임 글꼴: " + s.Fonts);
                 foreach (var w in s.Warnings) sb.AppendLine("주의: " + w);
                 sb.AppendLine();
             }

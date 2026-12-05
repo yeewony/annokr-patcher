@@ -11,11 +11,14 @@ namespace AnnoKR.Core
         public string Name;
         public long Offset, CSize, Size, Timestamp, Unknown;
         public int Flags;
+        /// <summary>Memory-resident block (flag 4): file offset and encoded size of the block's blob; Offset is then
+        /// a position inside the decoded blob. BlobOffset is -1 for ordinary entries.</summary>
+        public long BlobOffset = -1, BlobCSize;
 
         public RdaEntry Clone() => (RdaEntry)MemberwiseClone();
     }
 
-    /// <summary>RDA V2.0 (Anno 1404 eng0.rda). Layout: 1044-byte header (UTF-16 magic), u32 first-block
+    /// <summary>RDA V2.0 (Anno 1404 eng0.rda, Anno 2070 maindata/*.rda). Layout: 1044-byte header (UTF-16 magic), u32 first-block
     /// offset at 1044. Each block is [file data][directory][20-byte header: flags, count, dir size,
     /// dir unpacked size, next]. Mirrors tools/rda.py.</summary>
     public static class Rda2
@@ -42,11 +45,21 @@ namespace AnnoKR.Core
                     long dsize = r.ReadUInt32();
                     r.ReadUInt32();
                     long next = r.ReadUInt32();
-                    if ((flags & RdaFlags.Deleted) == 0)
+                    if ((flags & RdaFlags.Deleted) == 0 && count == 0)
+                        res.Add(new Block { Flags = flags, Entries = new List<RdaEntry>() });   // empty block (Anno 2070); its flags may still say compressed
+                    else if ((flags & RdaFlags.Deleted) == 0)
                     {
+                        // memory-resident block (Anno 2070 Data*/patch1..8): [blob][dir][u32 blob csize, u32 blob usize][header],
+                        // entry offsets point into the decoded blob
+                        long dirOff = off - dsize, blobOff = -1, blobCSize = 0;
                         if ((flags & RdaFlags.MemoryResident) != 0)
-                            throw new NotSupportedException("memory-resident RDA blocks are not supported");
-                        f.Position = off - dsize;
+                        {
+                            dirOff -= 8;
+                            f.Position = dirOff + dsize;
+                            blobCSize = r.ReadUInt32();
+                            blobOff = dirOff - blobCSize;
+                        }
+                        f.Position = dirOff;
                         var d = RdaCrypt.Decode(r.ReadBytes((int)dsize), flags);
                         var es = new List<RdaEntry>(count);
                         for (int i = 0; i < count; i++)
@@ -63,6 +76,8 @@ namespace AnnoKR.Core
                                 Timestamp = BitConverter.ToUInt32(d, p + NameSize + 12),
                                 Unknown = BitConverter.ToUInt32(d, p + NameSize + 16),
                                 Flags = flags,
+                                BlobOffset = blobOff,
+                                BlobCSize = blobCSize,
                             });
                         }
                         res.Add(new Block { Flags = flags, Entries = es });
@@ -80,6 +95,17 @@ namespace AnnoKR.Core
         {
             using (var f = File.OpenRead(path))
             {
+                if (e.BlobOffset >= 0)
+                {
+                    f.Position = e.BlobOffset;
+                    var raw = new byte[e.BlobCSize];
+                    ReadExactly(f, raw);
+                    var blob = RdaCrypt.Decode(raw, e.Flags);
+                    if (e.Offset < 0 || e.Offset + e.Size > blob.Length) throw new InvalidDataException("RDA entry outside its blob: " + e.Name);
+                    var res = new byte[e.Size];
+                    Buffer.BlockCopy(blob, (int)e.Offset, res, 0, (int)e.Size);
+                    return res;
+                }
                 f.Position = e.Offset;
                 var buf = new byte[e.CSize];
                 ReadExactly(f, buf);
@@ -123,6 +149,8 @@ namespace AnnoKR.Core
             replacements = replacements ?? new Dictionary<string, byte[]>();
             additions = additions ?? new Dictionary<string, byte[]>();
             var blocks = ReadAll(src);
+            if (blocks.Any(b => (b.Flags & RdaFlags.MemoryResident) != 0))
+                throw new NotSupportedException("memory-resident block in " + src + ": rewriting is not supported");
             var existing = new HashSet<string>(blocks.SelectMany(b => b.Entries).Select(e => e.Name));
             var missing = replacements.Keys.Where(n => !existing.Contains(n)).ToList();
             if (missing.Count > 0) throw new KeyNotFoundException("not in archive: " + string.Join(", ", missing.Take(5)));

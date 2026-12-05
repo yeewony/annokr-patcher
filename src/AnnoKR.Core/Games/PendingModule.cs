@@ -47,7 +47,7 @@ namespace AnnoKR.Core.Games
         public bool IsOurProxyDll(string path) => false;
         public IEnumerable<string> Byproducts(string root) => new string[0];
 
-        public BuildStats Build(string inputRoot, string outputRoot, IProgress<string> progress) =>
+        public BuildStats Build(string inputRoot, string gameRoot, string outputRoot, IProgress<string> progress) =>
             throw new NotSupportedException(Title + " 한글패치는 준비 중입니다.");
 
         public void Verify(string outputRoot) =>

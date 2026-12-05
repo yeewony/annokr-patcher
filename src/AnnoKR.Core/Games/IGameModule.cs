@@ -37,7 +37,9 @@ namespace AnnoKR.Core.Games
         /// <summary>Full paths of files our added files create at run time, deleted on uninstall.</summary>
         IEnumerable<string> Byproducts(string root);
         IReadOnlyList<KnownEdition> KnownEditions { get; }
-        BuildStats Build(string inputRoot, string outputRoot, IProgress<string> progress);
+        /// <param name="inputRoot">Folder holding the original TargetFiles (the game folder, or the backup folder once installed).</param>
+        /// <param name="gameRoot">The game folder, for files the patch only reads (never changes, never backed up).</param>
+        BuildStats Build(string inputRoot, string gameRoot, string outputRoot, IProgress<string> progress);
         /// <summary>Re-read the outputs and check them. Throws InvalidDataException.</summary>
         void Verify(string outputRoot);
         /// <param name="only">TargetFiles entries to check; null = all</param>

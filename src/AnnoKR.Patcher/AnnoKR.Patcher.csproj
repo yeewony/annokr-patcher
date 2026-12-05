@@ -19,8 +19,10 @@
   </ItemGroup>
   <PropertyGroup>
     <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</RepoRoot>
-    <Anno1404Repo Condition="'$(Anno1404Repo)' == ''">$([System.IO.Path]::GetFullPath('$(RepoRoot)\..\anno1404kr'))</Anno1404Repo>
-    <VersionDllPath Condition="'$(VersionDllPath)' == ''">$(Anno1404Repo)\native\out\version.dll</VersionDllPath>
+    <!-- translation data: the annokr-db repository next to this one (<id>/data) -->
+    <AnnoKRDb Condition="'$(AnnoKRDb)' == ''">$([System.IO.Path]::GetFullPath('$(RepoRoot)\..\annokr-db'))</AnnoKRDb>
+    <Anno1404Repo>$(AnnoKRDb)\anno1404</Anno1404Repo>
+    <VersionDllPath Condition="'$(VersionDllPath)' == ''">$(RepoRoot)\native\out\anno1404\version.dll</VersionDllPath>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\**" />
@@ -38,7 +40,7 @@
       <PayloadZip>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)payload.zip</PayloadZip>
       <Game1404Dir>$(PayloadDir)games\anno1404\</Game1404Dir>
     </PropertyGroup>
-    <Error Condition="!Exists('$(VersionDllPath)')" Text="version.dll not found at $(VersionDllPath). Run anno1404kr/native/build.sh first." />
+    <Error Condition="!Exists('$(VersionDllPath)')" Text="version.dll not found at $(VersionDllPath). Run native/build.sh first." />
     <Error Condition="!Exists('$(Anno1404Repo)\data\version.txt')" Text="$(Anno1404Repo)\data\version.txt not found (data version of the 1404 translation)." />
     <ItemGroup>
       <PayloadData Include="$(Anno1404Repo)\data\**\*" Exclude="$(Anno1404Repo)\data\fonts\**;$(Anno1404Repo)\data\version.txt" />
@@ -49,6 +51,25 @@
     <Copy SourceFiles="@(PayloadFonts)" DestinationFolder="$(Game1404Dir)fonts" />
     <Copy SourceFiles="$(Anno1404Repo)\data\version.txt" DestinationFolder="$(Game1404Dir)" />
     <Copy SourceFiles="$(VersionDllPath)" DestinationFolder="$(Game1404Dir)native" />
+    <!-- Anno 2070: data/loca/eng/txt/**.tsv, data/fonts/annokr_*.ttf, known_hashes.json, version.txt, native/version.dll -->
+    <PropertyGroup>
+      <VersionDll2070 Condition="'$(VersionDll2070)' == ''">$(RepoRoot)\native\out\anno2070\version.dll</VersionDll2070>
+    </PropertyGroup>
+    <ItemGroup>
+      <Payload2070 Include="$(AnnoKRDb)\anno2070\data\**\*" Exclude="$(AnnoKRDb)\anno2070\data\version.txt;$(AnnoKRDb)\anno2070\data\fonts\OFL.txt" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(AnnoKRDb)\anno2070\data\version.txt')" Text="$(AnnoKRDb)\anno2070\data\version.txt not found." />
+    <Error Condition="!Exists('$(VersionDll2070)')" Text="$(VersionDll2070) not found. Run native/build.sh first." />
+    <Copy SourceFiles="@(Payload2070)" DestinationFiles="@(Payload2070->'$(PayloadDir)games\anno2070\data\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="$(AnnoKRDb)\anno2070\data\version.txt" DestinationFolder="$(PayloadDir)games\anno2070" />
+    <Copy SourceFiles="$(VersionDll2070)" DestinationFolder="$(PayloadDir)games\anno2070\native" />
+    <!-- Anno 2205: texts.tsv, fonts/*.json + *.alpha.png, known_hashes.json, version.txt (no DLL) -->
+    <ItemGroup>
+      <Payload2205 Include="$(AnnoKRDb)\anno2205\data\**\*" Exclude="$(AnnoKRDb)\anno2205\data\version.txt;$(AnnoKRDb)\anno2205\data\fonts\OFL.txt" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(AnnoKRDb)\anno2205\data\version.txt')" Text="$(AnnoKRDb)\anno2205\data\version.txt not found." />
+    <Copy SourceFiles="@(Payload2205)" DestinationFiles="@(Payload2205->'$(PayloadDir)games\anno2205\data\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="$(AnnoKRDb)\anno2205\data\version.txt" DestinationFolder="$(PayloadDir)games\anno2205" />
     <ZipDirectory SourceDirectory="$(PayloadDir)" DestinationFile="$(PayloadZip)" Overwrite="true" />
     <ItemGroup>
       <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />

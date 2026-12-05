@@ -50,7 +50,7 @@ namespace AnnoKR.Core.Tests
         [TestMethod]
         public void Load_NoAnno1404_IsNull()
         {
-            Assert.IsNull(PatcherPayload.Load(MakeZip(game: "games/anno2070/")).Anno1404);
+            Assert.IsNull(PatcherPayload.Load(MakeZip(game: "games/anno9999/")).Anno1404);
         }
 
         [TestMethod]
