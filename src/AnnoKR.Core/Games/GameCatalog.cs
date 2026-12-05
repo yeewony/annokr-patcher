@@ -21,6 +21,28 @@ namespace AnnoKR.Core.Games
             };
         }
 
+        // Store pages checked 2026-12-06. Ubisoft links are the region-neutral product ids (store.ubisoft.com sends
+        // each visitor to their own region's page); 2070 is sold there as the Complete Edition.
+        static readonly Dictionary<string, StoreLink[]> stores = new Dictionary<string, StoreLink[]>
+        {
+            { "anno1404", new[] {
+                new StoreLink(StoreLink.Steam, "https://store.steampowered.com/app/1281630/"),
+                new StoreLink(StoreLink.Ubisoft, "https://store.ubisoft.com/5e29c6565cdf9a03ec037ae7.html"),
+                new StoreLink(StoreLink.Epic, "https://store.epicgames.com/p/anno-1404") } },
+            { "anno2070", new[] {
+                new StoreLink(StoreLink.Steam, "https://store.steampowered.com/app/48240/"),
+                new StoreLink(StoreLink.Ubisoft, "https://store.ubisoft.com/56c4947888a7e300458b456c.html"),
+                new StoreLink(StoreLink.Epic, "https://store.epicgames.com/p/anno-2070") } },
+            { "anno2205", new[] {
+                new StoreLink(StoreLink.Steam, "https://store.steampowered.com/app/375910/"),
+                new StoreLink(StoreLink.Ubisoft, "https://store.ubisoft.com/56c4947888a7e300458b4570.html"),
+                new StoreLink(StoreLink.Epic, "https://store.epicgames.com/p/anno-2205") } },
+        };
+
+        /// <summary>Stores that sell the game, in tile order (Steam, Ubisoft, Epic); empty for an unknown id.</summary>
+        public static IReadOnlyList<StoreLink> Stores(string id) =>
+            id != null && stores.TryGetValue(id, out var s) ? s : new StoreLink[0];
+
         /// <summary>The game shown first: <paramref name="select"/> (development builds), else the first ready game
         /// whose folder was found, else Anno 1404.</summary>
         public static IGameModule InitialGame(IReadOnlyList<IGameModule> modules, Func<IGameModule, bool> folderFound, string select)

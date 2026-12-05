@@ -65,6 +65,26 @@ namespace AnnoKR.Core.Tests
         }
 
         [TestMethod]
+        public void Stores_PerGame_SteamUbisoftEpic()
+        {
+            string Pairs(string id) => string.Join("\n", GameCatalog.Stores(id).Select(s => s.Store + " " + s.Url));
+            Assert.AreEqual("steam https://store.steampowered.com/app/1281630/\n" +
+                            "ubisoft https://store.ubisoft.com/5e29c6565cdf9a03ec037ae7.html\n" +
+                            "epic https://store.epicgames.com/p/anno-1404", Pairs("anno1404"));
+            Assert.AreEqual("steam https://store.steampowered.com/app/48240/\n" +
+                            "ubisoft https://store.ubisoft.com/56c4947888a7e300458b456c.html\n" +
+                            "epic https://store.epicgames.com/p/anno-2070", Pairs("anno2070"));
+            Assert.AreEqual("steam https://store.steampowered.com/app/375910/\n" +
+                            "ubisoft https://store.ubisoft.com/56c4947888a7e300458b4570.html\n" +
+                            "epic https://store.epicgames.com/p/anno-2205", Pairs("anno2205"));
+            Assert.AreEqual(0, GameCatalog.Stores("nope").Count);
+            // The Steam tile opens the same app the locator looks for.
+            foreach (var m in GameCatalog.All(new PatcherPayload { Anno1404 = TestPayload.Mini() }))
+                Assert.AreEqual("https://store.steampowered.com/app/" + m.SteamAppId + "/",
+                                GameCatalog.Stores(m.Id).Single(s => s.Store == StoreLink.Steam).Url);
+        }
+
+        [TestMethod]
         public void Pending2205_ValidWithExeInBinWin64()
         {
             var m = GameCatalog.All(new PatcherPayload())[2];
