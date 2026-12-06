@@ -1,6 +1,6 @@
 # 아노 시리즈 한글패치 패처
 
-아노 시리즈 한글패치를 설치하고 제거하는 프로그램입니다. 파일 하나(`AnnoKR-Patcher.exe`)로 실행하며, 따로 설치할 것은 없습니다(Windows 10·11).
+아노 시리즈 유저 한글화(한글패치)를 설치하고 제거하는 프로그램입니다. 파일 하나(`AnnoKR-Patcher.exe`)로 실행하며, 따로 설치할 것은 없습니다(Windows 10·11).
 
 ## 지원하는 게임
 
@@ -55,3 +55,8 @@ N은 패처 버전(정수)입니다. 배포용은 1 이상, 0은 개발 빌드�
 - `AnnoKR-Patcher.exe --dry-run --title anno1404 [--game <폴더>] [--out <폴더>]`: 게임 파일을 바꾸지 않고 패치를 만들어 보고서(`report.txt`)를 씁니다.
 - `AnnoKR-Patcher.exe --locate`: 찾은 게임 폴더를 `게임 ID<TAB>출처<TAB>폴더`로 한 줄씩 씁니다. 지원하지 않는 판(예: History Edition이 아닌 1404)의 폴더면 넷째 칸에 그 안내(`History Edition만 지원합니다.`)를 덧붙입니다.
 - `AnnoKR-Patcher.exe --select anno2070`: 창을 열 때 그 게임을 먼저 고릅니다(화면 확인용).
+
+---
+
+© 2026 ANNO KR 기여자 · 비공식 한글화 프로젝트  
+ANNO는 Ubisoft Entertainment의 상표입니다. 게임 로고와 이미지의 권리는 각 권리자에게 있습니다.

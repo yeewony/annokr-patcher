@@ -20,4 +20,3 @@
 
 - Anno 및 각 게임의 이름은 Ubisoft Entertainment의 상표입니다. 패처 화면의 게임 로고·아이콘·배경 그림은 Ubisoft의 저작물이며, 게임을 알아보기 쉽게 하려고 표시합니다.
 - 게임을 찾지 못했을 때 보이는 상점 버튼의 로고(Steam, Ubisoft, Epic Games)는 각 회사의 상표이며, 그 상점의 판매 페이지로 연결하는 데만 씁니다. 원본은 Wikimedia Commons의 SVG입니다: [Steam_logo.svg](https://commons.wikimedia.org/wiki/File:Steam_logo.svg), [Ubisoft_logo.svg](https://commons.wikimedia.org/wiki/File:Ubisoft_logo.svg)(흰색으로 바꿈), [Epic_Games_logo.svg](https://commons.wikimedia.org/wiki/File:Epic_Games_logo.svg). 패처에는 이것을 PNG로 옮긴 그림이 들어 있습니다(`src/AnnoKR.Patcher/Assets/stores/`).
-- 이 패치는 Ubisoft와 관련이 없는 비공식 팬 제작물입니다.
