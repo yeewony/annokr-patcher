@@ -120,8 +120,18 @@ namespace AnnoKR.Patcher
         /// <summary>One window at a time, also against the old 1404 installer (v1, v2), which used its own mutex name.</summary>
         internal bool AcquireSingleInstance()
         {
-            single = new Mutex(true, "AnnoKRPatcher", out bool first);
-            single1404 = new Mutex(true, "AnnoKR1404Patcher", out bool first1404);
+            bool first, first1404;
+            try
+            {
+                single = new Mutex(true, "AnnoKRPatcher", out first);
+                single1404 = new Mutex(true, "AnnoKR1404Patcher", out first1404);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is WaitHandleCannotBeOpenedException)
+            {
+                // the mutex belongs to a copy running as administrator: it is open
+                ReleaseSingleInstance();
+                return false;
+            }
             if (first && first1404) return true;
             ReleaseSingleInstance();
             return false;

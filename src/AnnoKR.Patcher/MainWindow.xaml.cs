@@ -814,7 +814,14 @@ namespace AnnoKR.Patcher
                 Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName) { UseShellExecute = true, Verb = "runas" });
                 app.Shutdown();
             }
-            catch (Exception) { app.AcquireSingleInstance(); }
+            catch (Exception)
+            {
+                // UAC cancelled. If another patcher window took the mutex meanwhile, this one closes: two windows must
+                // not work on the same game folder.
+                if (app.AcquireSingleInstance()) return;
+                MessageBox.Show(this, "다른 한글패치 창이 열려 있어 이 창을 닫습니다.", Title);
+                app.Shutdown();
+            }
         }
 
         // ---- game folder ----

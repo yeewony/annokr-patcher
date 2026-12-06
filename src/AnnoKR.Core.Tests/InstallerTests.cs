@@ -257,6 +257,44 @@ namespace AnnoKR.Core.Tests
         }
 
         [TestMethod]
+        public void Reinstall_AnotherModDllOverOurs_KeepsFirstForeignBackup()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var foreign = Encoding.ASCII.GetBytes("FOREIGN-DLL");
+            var other = Encoding.ASCII.GetBytes("ANOTHER-MOD");
+            var dll = Path.Combine(game, "version.dll");
+            File.WriteAllBytes(dll, foreign);
+            var inst = Make(game);
+            inst.Install(null, true);
+            File.WriteAllBytes(dll, other);   // a second mod replaced our DLL after install
+            inst.Install(null, true);
+            var backup = Path.Combine(game, Installer.BackupDirName, "version.dll.foreign");
+            CollectionAssert.AreEqual(foreign, File.ReadAllBytes(backup));
+            CollectionAssert.AreEqual(other, File.ReadAllBytes(Path.Combine(game, "version.dll.annokr-old")));
+            CollectionAssert.AreEqual(new byte[] { 0x4D, 0x5A, 1 }, File.ReadAllBytes(dll));
+            inst.Uninstall(null);
+            CollectionAssert.AreEqual(foreign, File.ReadAllBytes(dll));
+            CollectionAssert.AreEqual(other, File.ReadAllBytes(Path.Combine(game, "version.dll.annokr-old")));
+            Assert.IsFalse(File.Exists(Path.Combine(game, "version.dll.annokr-old2")));
+        }
+
+        [TestMethod]
+        public void Uninstall_ForeignDllAlreadyPutBack_NoDuplicateOld()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            var foreign = Encoding.ASCII.GetBytes("FOREIGN-DLL");
+            var dll = Path.Combine(game, "version.dll");
+            File.WriteAllBytes(dll, foreign);
+            var orig = Snapshot(game);
+            var inst = Make(game);
+            inst.Install(null, true);
+            File.WriteAllBytes(dll, foreign);   // an earlier uninstall put it back, then failed before removing the backup folder
+            inst.Uninstall(null);
+            AssertSame(orig, Snapshot(game));
+            Assert.IsFalse(File.Exists(Path.Combine(game, "version.dll.annokr-old")));
+        }
+
+        [TestMethod]
         public void Uninstall_AfterGameUpdate_KeepsUpdatedFiles()
         {
             var game = PatchBuilderTests.CopyMiniGame();

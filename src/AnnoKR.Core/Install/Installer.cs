@@ -233,10 +233,19 @@ namespace AnnoKR.Core
                 if (foreign)
                 {
                     var fb = ForeignDllBackupPath;
-                    Directory.CreateDirectory(Path.GetDirectoryName(fb));
-                    if (File.Exists(fb)) Unprotect(fb);
-                    File.Copy(dll, fb, true);
-                    m.ForeignVersionDllBackedUp = true;
+                    if (!fresh && m.ForeignVersionDllBackedUp && File.Exists(fb))
+                    {
+                        // Another mod replaced our DLL after install. The first mod's DLL stays the one put back on
+                        // uninstall; this one is kept next to it as <proxy>.annokr-old, so neither is lost.
+                        if (Sha256(dll) != Sha256(fb)) File.Copy(dll, FreeOldPath(), false);
+                    }
+                    else
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(fb));
+                        if (File.Exists(fb)) Unprotect(fb);
+                        File.Copy(dll, fb, true);
+                        m.ForeignVersionDllBackedUp = true;
+                    }
                 }
 
                 progress?.Report("패치 파일 만들기");
@@ -394,14 +403,23 @@ namespace AnnoKR.Core
                         + module.ProxyDll.RelPath + ".foreign)은 지우지 않고 그대로 두었습니다. 게임을 종료하고 다시 시도하세요.");
                 return;
             }
-            var old = P(module.ProxyDll.RelPath + ".annokr-old");
-            for (int i = 2; File.Exists(old); i++) old = P(module.ProxyDll.RelPath + ".annokr-old" + i);
+            // Same file as the backup: an earlier uninstall already put it back (and stopped before removing the backup folder).
+            if (Sha256(dll) == Sha256(ForeignDllBackupPath)) return;
+            var old = FreeOldPath();
             try { File.Move(ForeignDllBackupPath, old); }
             catch (Exception ex)
             {
                 throw new IOException("백업해 둔 다른 모드의 파일(" + module.ProxyDll.RelPath + ")을 게임 폴더로 옮기지 못했습니다. 백업("
                     + BackupDirName + "\\" + module.ProxyDll.RelPath + ".foreign)은 그대로 두었습니다. 게임을 종료하고 다시 시도하세요.", ex);
             }
+        }
+
+        /// <summary>First free "&lt;proxy&gt;.annokr-old", "…annokr-old2", … in the game folder.</summary>
+        string FreeOldPath()
+        {
+            var old = P(module.ProxyDll.RelPath + ".annokr-old");
+            for (int i = 2; File.Exists(old); i++) old = P(module.ProxyDll.RelPath + ".annokr-old" + i);
+            return old;
         }
 
         /// <summary>A manifest path must be a plain relative path under the game folder.</summary>
