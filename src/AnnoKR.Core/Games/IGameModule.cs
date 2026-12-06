@@ -44,6 +44,10 @@ namespace AnnoKR.Core.Games
         void Verify(string outputRoot);
         /// <param name="only">TargetFiles entries to check; null = all</param>
         List<string> FindTraces(string root, ICollection<string> only = null);
+        /// <summary>TargetFiles entries whose game file is not original but an original copy (matching KnownEditions)
+        /// sits elsewhere in the folder, e.g. the .bak files another Korean patch left: {rel path: full path of the copy}.
+        /// Installing backs up the copy instead of the game file.</summary>
+        IReadOnlyDictionary<string, string> OriginalCopies(string root);
         /// <summary>Notice text when the game matches but the patch does not fit this edition, else null.</summary>
         string UnsupportedEdition(string dir);
         /// <summary>File names of other editions' exes that UnsupportedEdition recognizes. The folder dialog accepts

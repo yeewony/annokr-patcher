@@ -8,7 +8,7 @@ namespace AnnoKR.Core.Ui
 {
     public enum Dot { Installed, UpdateAvailable, NotInstalled, NoGame, Pending, Problem }
 
-    public enum GameAction { Install, Update, Reinstall, Uninstall, Recover, CleanLeftovers, PickFolder, OpenSite, DownloadData }
+    public enum GameAction { Install, Update, Reinstall, Uninstall, Recover, CleanLeftovers, PickFolder, OpenSite, DownloadData, Overwrite }
 
     /// <summary>What the main screen shows for one game (design 5.5). No UI framework types.</summary>
     public sealed class GameView
@@ -41,6 +41,7 @@ namespace AnnoKR.Core.Ui
                 case GameAction.PickFolder: return "폴더 선택";
                 case GameAction.OpenSite: return "진행 상황 보기";
                 case GameAction.DownloadData: return "번역 업데이트";
+                case GameAction.Overwrite: return "그래도 설치";
                 default: throw new ArgumentOutOfRangeException("a");
             }
         }
@@ -64,6 +65,7 @@ namespace AnnoKR.Core.Ui
             {
                 case GameAction.Install:
                 case GameAction.Reinstall:
+                case GameAction.Overwrite:
                     v.Hint = "설치를 마쳤습니다. " + after.Hint;
                     break;
                 case GameAction.Update:
@@ -166,6 +168,9 @@ namespace AnnoKR.Core.Ui
                         Dot = Dot.NotInstalled,
                         StateText = "설치 안 됨",
                         Hint = "원본은 게임 폴더의 _annokr_backup에 보관되고, 제거하면 그대로 돌아옵니다.",
+                        HintSub = st.OriginalCopies.Count > 0
+                            ? "다른 한글패치가 남겨 둔 원본 백업(.bak)으로 설치합니다. 제거하면 원래 게임 파일로 돌아갑니다."
+                            : null,
                         Primary = GameAction.Install,
                     };
                 case InstallState.Installed when (st.InstalledVersion ?? 0) < m.DataVersion:
@@ -237,7 +242,7 @@ namespace AnnoKR.Core.Ui
             {
                 Dot = Dot.Problem,
                 StateText = "원본이 아님",
-                Primary = st.HasOurLeftovers ? GameAction.CleanLeftovers : (GameAction?)null,
+                Primary = st.HasOurLeftovers ? GameAction.CleanLeftovers : GameAction.Overwrite,
             };
             if (onlyLeftovers)
             {
@@ -246,7 +251,8 @@ namespace AnnoKR.Core.Ui
             }
             else
             {
-                view.Hint = "다른 한글패치가 적용된 파일입니다. 런처의 파일 확인으로 원본을 복구한 뒤 다시 열어 주세요.";
+                view.Hint = "게임 파일이 한글패치가 아는 원본과 다릅니다(다른 한글패치나 다른 게임 버전). [그래도 설치]로 덮어쓸 수 있고, 제거하면 지금 상태로 돌아옵니다.";
+                if (st.HasOurLeftovers) view.Secondary = GameAction.Overwrite;
                 var traces = string.Join("\n", st.Problems.Take(4));
                 view.HintSub = st.HasOurLeftovers
                     ? "남은 한글패치 파일은 [남은 파일 정리]로 지울 수 있습니다.\n" + traces

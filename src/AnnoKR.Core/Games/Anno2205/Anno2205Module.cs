@@ -79,7 +79,11 @@ namespace AnnoKR.Core.Games.Anno2205
             s.Fonts = Patch2205.Fonts.Length;
 
             progress?.Report(Patch2205.Archive);
-            Rda22.WritePatched(src, dst, new Dictionary<string, byte[]> { { Patch2205.Texts, xml } }, fonts, Seed);
+            // Not in an original data18, but another patch may have put fonts of these names there already: replace them.
+            var have = new HashSet<string>(Rda22.ReadEntries(src, Seed).Select(e => e.Name));
+            var replace = new Dictionary<string, byte[]> { { Patch2205.Texts, xml } };
+            foreach (var f in fonts.Where(f => have.Contains(f.Key))) replace[f.Key] = f.Value;
+            Rda22.WritePatched(src, dst, replace, fonts.Where(f => !have.Contains(f.Key)).ToList(), Seed);
             var outEs = Rda22.ReadEntries(dst, Seed).ToDictionary(e => e.Name);
             foreach (var kv in new[] { new KeyValuePair<string, byte[]>(Patch2205.Texts, xml) }.Concat(fonts))
                 if (!Rda22.ReadFile(dst, outEs[kv.Key], Seed).SequenceEqual(kv.Value))
@@ -117,6 +121,8 @@ namespace AnnoKR.Core.Games.Anno2205
         /// <summary>The community patch for 2205 was not studied, so anything but a known original is refused: a file
         /// whose SHA256 is not one of the known originals is a trace, and so are our own marks (fonts in data18,
         /// Korean in texts_english.xml, font records moved to data18 in file.db).</summary>
+        public IReadOnlyDictionary<string, string> OriginalCopies(string root) => new Dictionary<string, string>();
+
         public List<string> FindTraces(string root, ICollection<string> only = null)
         {
             var t = new List<string>();

@@ -114,6 +114,64 @@ namespace AnnoKR.Core.Tests
             Assert.IsFalse(Directory.Exists(Path.Combine(game, Installer.BackupDirName)));
         }
 
+        static void PatchMainEng0(string game)
+        {
+            var main = GameFiles.In(game).MainEng0;
+            var tmp = main + ".x";
+            Rda2.WritePatched(main, tmp, new Dictionary<string, byte[]> {
+                { "data/loca/eng/txt/interface.txt", Encoding.Unicode.GetBytes("\ufeff100=길드\r\n") } }, null);
+            File.Copy(tmp, main, true);
+            File.Delete(tmp);
+        }
+
+        [TestMethod]
+        public void Install_Overwrite_NotOriginal_BacksUpAsIs_UninstallPutsItBack()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            PatchMainEng0(game);
+            var before = Snapshot(game);
+            var inst = Make(game);
+            inst.Install(null, false, true);
+            Assert.AreEqual(InstallState.Installed, inst.Detect().State);
+            CollectionAssert.AreEqual(before[@"maindata\eng0.rda"], File.ReadAllBytes(Path.Combine(game, Installer.BackupDirName, @"maindata\eng0.rda")));
+            inst.Uninstall(null);
+            AssertSame(before, Snapshot(game));
+        }
+
+        [TestMethod]
+        public void Install_OriginalCopy_UsedAsBackup_UninstallGivesOriginal()
+        {
+            var pristine = PatchBuilderTests.CopyMiniGame();
+            var game = PatchBuilderTests.CopyMiniGame();
+            var bak = Path.Combine(game, "eng0.rda.bak");
+            File.Copy(GameFiles.In(game).MainEng0, bak);
+            PatchMainEng0(game);
+            var module = new FreshProxyModule { Copies = r => new Dictionary<string, string> { { @"maindata\eng0.rda", Path.Combine(r, "eng0.rda.bak") } } };
+            var inst = new Installer(game, module, () => false);
+            var st = inst.Detect();
+            Assert.AreEqual(InstallState.NotInstalled, st.State, string.Join("|", st.Problems));
+            CollectionAssert.AreEqual(new[] { @"maindata\eng0.rda" }, st.OriginalCopies);
+            inst.Install(null, false);
+            Assert.AreEqual(InstallState.Installed, inst.Detect().State);
+            inst.Uninstall(null);
+            CollectionAssert.AreEqual(File.ReadAllBytes(GameFiles.In(pristine).MainEng0), File.ReadAllBytes(GameFiles.In(game).MainEng0));
+            Assert.IsTrue(File.Exists(bak));
+        }
+
+        [TestMethod]
+        public void Install_OriginalCopy_FailedInstall_PutsPatchedFileBack()
+        {
+            var game = PatchBuilderTests.CopyMiniGame();
+            File.Copy(GameFiles.In(game).MainEng0, Path.Combine(game, "eng0.rda.bak"));
+            PatchMainEng0(game);
+            var before = Snapshot(game);
+            var module = new FreshProxyModule { Copies = r => new Dictionary<string, string> { { @"maindata\eng0.rda", Path.Combine(r, "eng0.rda.bak") } } };
+            var inst = new Installer(game, module, () => false);
+            inst.BeforeVerifyHook = () => File.WriteAllBytes(GameFiles.In(game).AddonEng0, new byte[] { 1, 2, 3 });
+            Assert.ThrowsException<InvalidDataException>(() => inst.Install(null, false));
+            AssertSame(before, Snapshot(game));
+        }
+
         [TestMethod]
         public void PatchTraces_FindsEachKind()
         {
@@ -412,6 +470,8 @@ namespace AnnoKR.Core.Tests
             public BuildStats Build(string inputRoot, string gameRoot, string outputRoot, IProgress<string> progress) => m.Build(inputRoot, gameRoot, outputRoot, progress);
             public void Verify(string outputRoot) => m.Verify(outputRoot);
             public List<string> FindTraces(string root, ICollection<string> only = null) => m.FindTraces(root, only);
+            public Func<string, IReadOnlyDictionary<string, string>> Copies;
+            public IReadOnlyDictionary<string, string> OriginalCopies(string root) => Copies != null ? Copies(root) : m.OriginalCopies(root);
             public string UnsupportedEdition(string dir) => m.UnsupportedEdition(dir);
             public string[] OtherEditionExes => m.OtherEditionExes;
         }

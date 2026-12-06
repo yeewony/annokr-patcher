@@ -129,14 +129,15 @@ namespace AnnoKR.Core.Tests
         }
 
         [TestMethod]
-        public void Present_Abnormal_NoInstall()
+        public void Present_Abnormal_OffersOverwrite()
         {
             var st = St(InstallState.Abnormal);
             st.Problems.Add("maindata\\eng0.rda");
             var v = StatusPresenter.Present(Ready(2), Dir, st);
             Assert.AreEqual(Dot.Problem, v.Dot);
             Assert.AreEqual("원본이 아님", v.StateText);
-            Assert.IsNull(v.Primary);
+            Assert.AreEqual(GameAction.Overwrite, v.Primary);
+            Assert.AreEqual("그래도 설치", v.PrimaryLabel);
             Assert.IsNull(v.Secondary);
             StringAssert.Contains(v.HintSub, "maindata");
         }
@@ -151,6 +152,29 @@ namespace AnnoKR.Core.Tests
             Assert.AreEqual("한글패치 파일이 설치 기록 없이 남아 있습니다.", v.Hint);
             Assert.AreEqual(GameAction.CleanLeftovers, v.Primary);
             Assert.AreEqual("남은 파일 정리", v.PrimaryLabel);
+        }
+
+        [TestMethod]
+        public void Present_LeftoversAndTraces_CleanOrOverwrite()
+        {
+            var st = St(InstallState.Abnormal);
+            st.HasOurLeftovers = true;
+            st.Problems.Add("eng0: 문장에 한글이 있음");
+            st.Problems.Add("한글패치 파일(version.dll)이 설치 기록 없이 남아 있음");
+            var v = StatusPresenter.Present(Ready(2), Dir, st);
+            Assert.AreEqual(GameAction.CleanLeftovers, v.Primary);
+            Assert.AreEqual(GameAction.Overwrite, v.Secondary);
+        }
+
+        [TestMethod]
+        public void Present_NotInstalled_FromOriginalCopies_Says()
+        {
+            var st = St(InstallState.NotInstalled);
+            Assert.IsNull(StatusPresenter.Present(Ready(2), Dir, st).HintSub);
+            st.OriginalCopies.Add("maindata/eng4.rda");
+            var v = StatusPresenter.Present(Ready(2), Dir, st);
+            Assert.AreEqual(GameAction.Install, v.Primary);
+            StringAssert.Contains(v.HintSub, ".bak");
         }
 
         [TestMethod]

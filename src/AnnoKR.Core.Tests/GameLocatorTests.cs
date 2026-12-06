@@ -73,6 +73,7 @@ namespace AnnoKR.Core.Tests
             public BuildStats Build(string inputRoot, string gameRoot, string outputRoot, IProgress<string> progress) => throw new NotImplementedException();
             public void Verify(string outputRoot) => throw new NotImplementedException();
             public List<string> FindTraces(string root, ICollection<string> only = null) => throw new NotImplementedException();
+            public IReadOnlyDictionary<string, string> OriginalCopies(string root) => new Dictionary<string, string>();
         }
 
         static FakeModule M2070() => new FakeModule { Id = "anno2070", RequiredExe = "Anno5.exe", SteamAppId = 48240 };

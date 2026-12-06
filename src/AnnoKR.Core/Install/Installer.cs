@@ -25,6 +25,8 @@ namespace AnnoKR.Core
         public List<string> Problems = new List<string>();
         /// <summary>Our added files are present without an install record.</summary>
         public bool HasOurLeftovers;
+        /// <summary>NotInstalled: target files that will be installed from an original copy (IGameModule.OriginalCopies).</summary>
+        public List<string> OriginalCopies = new List<string>();
     }
 
     public class DryRunResult
@@ -132,7 +134,9 @@ namespace AnnoKR.Core
                 st.State = st.Problems.Count == 0 ? InstallState.Installed : InstallState.UpdateDetected;
                 return st;
             }
-            st.Problems = module.FindTraces(root);
+            var copies = module.OriginalCopies(root);
+            st.OriginalCopies = copies.Keys.ToList();
+            st.Problems = module.FindTraces(root, copies.Count == 0 ? null : Targets.Where(r => !copies.ContainsKey(r)).ToList());
             st.HasOurLeftovers = IsOurProxyDll() || NonProxyAdded.Any(a => File.Exists(P(a.RelPath)));
             if (st.HasOurLeftovers) st.Problems.Add("한글패치 파일(" + LeftoverNames() + ")이 설치 기록 없이 남아 있음");
             st.State = st.Problems.Count == 0 ? InstallState.NotInstalled : InstallState.Abnormal;
@@ -182,18 +186,22 @@ namespace AnnoKR.Core
 
         const string NotReadyMessage = "이 게임의 한글패치는 아직 준비 중입니다.";
 
-        public void Install(IProgress<string> progress, bool acceptForeignDll)
+        /// <param name="overwrite">Install over game files that are not a known original (another Korean patch, another
+        /// game version): they are backed up as they are, so uninstalling brings them back.</param>
+        public void Install(IProgress<string> progress, bool acceptForeignDll, bool overwrite = false)
         {
             if (!module.Ready) throw new NotSupportedException(NotReadyMessage);
             if (isGameRunning()) throw new GameRunningException();
             var st = Detect();
-            if (st.State == InstallState.Abnormal) throw new NotOriginalException(st.Problems);
+            if (st.State == InstallState.Abnormal && !overwrite) throw new NotOriginalException(st.Problems);
             if (st.State == InstallState.OtherGame) throw new InvalidOperationException(OtherGameMessage);
             // A newer install, finished or interrupted, must not be rebuilt with older data. [복구] (Uninstall) stays allowed.
             if (st.State == InstallState.NewerInstalled || (st.State == InstallState.Interrupted && st.InstalledVersion > module.DataVersion))
                 throw new InvalidOperationException("이 패처보다 새 한글패치(v" + st.InstalledVersion + ")가 설치되어 있습니다. 사이트에서 최신 패처를 받으세요.");
 
-            bool fresh = st.State == InstallState.NotInstalled;
+            bool fresh = st.State == InstallState.NotInstalled || st.State == InstallState.Abnormal;
+            // Originals kept elsewhere stand in for patched game files; with overwrite the game files are taken as they are.
+            var copies = fresh && !overwrite ? module.OriginalCopies(root) : new Dictionary<string, string>();
             Manifest old = fresh ? null : Manifest.Load(ManifestPath);
             var m = fresh ? new Manifest() : Manifest.Load(ManifestPath);
             var dll = module.ProxyDll != null ? P(module.ProxyDll.RelPath) : null;
@@ -203,7 +211,7 @@ namespace AnnoKR.Core
             if (st.State == InstallState.UpdateDetected)
             {
                 var traces = module.FindTraces(root, st.Problems);
-                if (traces.Count > 0) throw new NotOriginalException(traces);
+                if (traces.Count > 0 && !overwrite) throw new NotOriginalException(traces);
             }
             if (!fresh)
                 foreach (var rel in Targets.Where(r => !(st.State == InstallState.UpdateDetected && st.Problems.Contains(r))))
@@ -226,7 +234,7 @@ namespace AnnoKR.Core
                     Directory.CreateDirectory(Path.GetDirectoryName(b));
                     if (!fresh && File.Exists(b)) { var o = b + ".old"; Unprotect(b); File.Copy(b, o, true); rebacked[rel] = o; }
                     if (File.Exists(b)) Unprotect(b);
-                    File.Copy(P(rel), b, true);
+                    File.Copy(copies.TryGetValue(rel, out var orig) ? orig : P(rel), b, true);
                     Unprotect(b);
                     m.OriginalSha256[rel] = Sha256(b);
                 }
@@ -262,8 +270,9 @@ namespace AnnoKR.Core
                 foreach (var rel in Targets)
                 {
                     BeforeReplaceHook?.Invoke(rel);
-                    if (!fresh)
+                    if (!fresh || copies.ContainsKey(rel))
                     {
+                        // The backup is not what the game folder held: keep that, to put back if the install fails.
                         var prev = Path.Combine(tmp, "prev", rel);
                         Directory.CreateDirectory(Path.GetDirectoryName(prev));
                         File.Copy(P(rel), prev, true);
@@ -303,7 +312,7 @@ namespace AnnoKR.Core
                 // Put back what was there before, and only discard backups once that is confirmed.
                 bool ok = true;
                 foreach (var rel in replaced)
-                    ok &= fresh ? RestoreChecked(Path.Combine(BackupDir, rel), P(rel), m.OriginalSha256[rel])
+                    ok &= fresh && !copies.ContainsKey(rel) ? RestoreChecked(Path.Combine(BackupDir, rel), P(rel), m.OriginalSha256[rel])
                                 : RestoreChecked(Path.Combine(tmp, "prev", rel), P(rel), prevSha.TryGetValue(rel, out var ps) ? ps : null);
                 if (!ok)
                 {

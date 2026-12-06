@@ -154,6 +154,17 @@ namespace AnnoKR.Core.Games.Anno2070
                 jobs.TryGetValue(rel, out var j);
                 adds.TryGetValue(rel, out var a);
                 if (j == null && a == null) { File.Copy(Path.Combine(inputRoot, rel), dst, true); File.SetAttributes(dst, FileAttributes.Normal); continue; }
+                if (a != null)
+                {
+                    // Not in an original, but another patch may have put a file of that name there already: replace it.
+                    var have = new HashSet<string>(Rda2.ReadEntries(Path.Combine(inputRoot, rel)).Select(e => e.Name));
+                    foreach (var n in a.Keys.Where(have.Contains).ToList())
+                    {
+                        if (j == null) j = new Dictionary<string, byte[]>();
+                        j[n] = a[n];
+                        a.Remove(n);
+                    }
+                }
                 Rda2.WritePatched(Path.Combine(inputRoot, rel), dst, j, a);
                 var es = Rda2.ReadEntries(dst).ToDictionary(e => e.Name);
                 foreach (var kv in (j ?? new Dictionary<string, byte[]>()).Concat(a ?? new Dictionary<string, byte[]>()))
@@ -172,6 +183,41 @@ namespace AnnoKR.Core.Games.Anno2070
         }
 
         static readonly Regex Hangul = new Regex("[가-힣]");
+
+        /// <summary>The community Korean patch 1.6 keeps the originals it replaced in the game root as
+        /// &lt;name&gt;.rda.bak. A .bak whose SHA256 is a known original stands in for the patched game file.</summary>
+        public IReadOnlyDictionary<string, string> OriginalCopies(string root)
+        {
+            var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var rel in Targets)
+                {
+                    var bak = Path.Combine(root, Path.GetFileName(rel) + ".bak");
+                    var cur = Path.Combine(root, rel);
+                    if (!File.Exists(bak) || !File.Exists(cur)) continue;
+                    var key = rel.Replace('\\', '/');
+                    var known = new HashSet<string>(KnownEditions.Select(ed => ed.Files.TryGetValue(key, out var h) ? h : null).Where(h => h != null));
+                    if (known.Contains(CachedSha(cur)) || !known.Contains(CachedSha(bak))) continue;
+                    r[rel] = bak;
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            return r;
+        }
+
+        static readonly Dictionary<string, (long len, DateTime time, string sha)> shaCache = new Dictionary<string, (long, DateTime, string)>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>SHA256 of a file, remembered while its size and write time stay the same (the screen asks often).</summary>
+        static string CachedSha(string path)
+        {
+            var fi = new FileInfo(path);
+            lock (shaCache)
+                if (shaCache.TryGetValue(path, out var c) && c.len == fi.Length && c.time == fi.LastWriteTimeUtc) return c.sha;
+            var sha = Installer.Sha256(path);
+            lock (shaCache) shaCache[path] = (fi.Length, fi.LastWriteTimeUtc, sha);
+            return sha;
+        }
 
         /// <summary>Signs of a Korean patch (ours, the community 1.6, or another): our font files in the archives, the font
         /// list or css added to patch9 (originals have neither there), Hangul in any text file.</summary>

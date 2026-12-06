@@ -72,6 +72,7 @@ namespace AnnoKR.Core.Games.Anno1404
         public void Verify(string outputRoot) => PatchBuilder.Verify(GameFiles.In(outputRoot), payload);
 
         public List<string> FindTraces(string root, ICollection<string> only = null) => PatchTraces.Find(GameFiles.In(root), only);
+        public IReadOnlyDictionary<string, string> OriginalCopies(string root) => new Dictionary<string, string>();
 
         const string OriginalExe = "Anno4.exe";
         public string[] OtherEditionExes => new[] { OriginalExe };

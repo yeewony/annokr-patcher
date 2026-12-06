@@ -54,6 +54,7 @@ namespace AnnoKR.Core.Games
             throw new NotSupportedException(Title + " 한글패치는 준비 중입니다.");
 
         public List<string> FindTraces(string root, ICollection<string> only = null) => new List<string>();
+        public IReadOnlyDictionary<string, string> OriginalCopies(string root) => new Dictionary<string, string>();
 
         public string UnsupportedEdition(string dir) => null;
     }

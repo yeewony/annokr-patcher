@@ -638,6 +638,13 @@ namespace AnnoKR.Patcher
                 case GameAction.Reinstall:
                     await Install(a, false);
                     break;
+                case GameAction.Overwrite:
+                    var ok = MessageBox.Show(this,
+                        "게임 파일이 한글패치가 알고 있는 원본과 다릅니다(다른 한글패치가 깔렸거나 게임 버전이 다름).\n"
+                        + "그래도 이 한글패치로 덮어쓸까요? 나중에 [제거]하면 지금 상태로 돌아갑니다.",
+                        Caption, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    if (ok == MessageBoxResult.Yes) await Install(a, false, true);
+                    break;
                 case GameAction.Uninstall:
                 case GameAction.Recover:
                     await Uninstall(a == GameAction.Recover);
@@ -657,7 +664,7 @@ namespace AnnoKR.Patcher
             }
         }
 
-        async Task Install(GameAction a, bool acceptForeign)
+        async Task Install(GameAction a, bool acceptForeign, bool overwrite = false)
         {
             var row = Current;
             if (row.Chosen == null) return;
@@ -679,7 +686,7 @@ namespace AnnoKR.Patcher
             var title = a == GameAction.Update ? "업데이트하는 중…" : a == GameAction.Reinstall ? "다시 설치하는 중…" : "설치하는 중…";
             bool accept = acceptForeign;
             await Run(row, title, new[] { "원본 백업", "패치 파일 만들기", "게임 파일 교체", "글꼴·보조 파일 복사", Installer.StepVerify },
-                      p => inst.Install(p, accept), null,
+                      p => inst.Install(p, accept, overwrite), null,
                       a);
         }
 

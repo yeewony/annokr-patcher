@@ -127,5 +127,26 @@ namespace AnnoKR.Core.Tests
             Assert.ThrowsException<NotSupportedException>(() => inst.Uninstall(null));
             CollectionAssert.AreEqual(before, snap());
         }
+
+        [TestMethod]
+        public void Anno2070_OriginalCopies_KnownBakForPatchedFile()
+        {
+            var root = Fixtures.TempDir();
+            Directory.CreateDirectory(Path.Combine(root, "maindata"));
+            var orig = new byte[] { 1, 2, 3 };
+            File.WriteAllBytes(Path.Combine(root, "maindata", "eng4.rda"), new byte[] { 9, 9 });
+            File.WriteAllBytes(Path.Combine(root, "eng4.rda.bak"), orig);
+            File.WriteAllBytes(Path.Combine(root, "maindata", "eng8.rda"), orig);   // already original: no copy needed
+            File.WriteAllBytes(Path.Combine(root, "eng8.rda.bak"), orig);
+            File.WriteAllBytes(Path.Combine(root, "maindata", "patch9.rda"), new byte[] { 9 });
+            File.WriteAllBytes(Path.Combine(root, "patch9.rda.bak"), new byte[] { 7 });   // not a known original
+            var sha = AnnoKR.Core.Games.Anno2205.Patch2205.Sha256(orig);
+            var known = new System.Collections.Generic.List<KnownEdition> { new KnownEdition { Name = "steam", Files = new System.Collections.Generic.Dictionary<string, string> {
+                { "maindata/eng4.rda", sha }, { "maindata/eng8.rda", sha }, { "maindata/patch9.rda", sha } } } };
+            var m = new AnnoKR.Core.Games.Anno2070.Anno2070Module(new AnnoKR.Core.Games.Anno2070.Payload2070 { Version = 1, KnownEditions = known });
+            var c = m.OriginalCopies(root);
+            Assert.AreEqual(1, c.Count);
+            Assert.AreEqual(Path.Combine(root, "eng4.rda.bak"), c[@"maindata\eng4.rda"]);
+        }
     }
 }
