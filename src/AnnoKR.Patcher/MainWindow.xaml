@@ -149,17 +149,96 @@
                 </StackPanel>
         </Grid>
 
-        <!-- home: shown when no game is selected (brand block clicked) -->
-        <Grid x:Name="HomePanel" Grid.Column="1" Background="#1A1A1A" Visibility="Collapsed">
-            <StackPanel Margin="46,0,46,0" VerticalAlignment="Center">
+        <!-- home: shown when no game is selected (brand block clicked). Background: the three games' menu pictures as
+             slanted bands, oldest to newest, darkened toward the text at the bottom. -->
+        <Grid x:Name="HomePanel" Grid.Column="1" Background="#141414" Visibility="Collapsed" ClipToBounds="True">
+            <Canvas IsHitTestVisible="False">
+                <Path Data="M0,0 L238,0 L172,488 L0,488 Z">
+                    <Path.Fill>
+                        <ImageBrush ImageSource="/Assets/anno1404/hero.jpg" Stretch="UniformToFill" Viewbox="0,0,0.3,1" />
+                    </Path.Fill>
+                </Path>
+                <Path Data="M241,0 L432,0 L366,488 L175,488 Z">
+                    <Path.Fill>
+                        <ImageBrush ImageSource="/Assets/anno2070/hero.jpg" Stretch="UniformToFill" Viewbox="0.6,0,0.3,1" />
+                    </Path.Fill>
+                </Path>
+                <Path Data="M435,0 L600,0 L600,488 L369,488 Z">
+                    <Path.Fill>
+                        <ImageBrush ImageSource="/Assets/anno2205/hero.jpg" Stretch="UniformToFill" Viewbox="0.12,0,0.3,1" />
+                    </Path.Fill>
+                </Path>
+            </Canvas>
+            <Rectangle Fill="#38141414" IsHitTestVisible="False" />
+            <Rectangle IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#00141414" Offset="0.2" />
+                        <GradientStop Color="#A6141414" Offset="0.44" />
+                        <GradientStop Color="#F0141414" Offset="0.62" />
+                        <GradientStop Color="#FF141414" Offset="1" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <StackPanel x:Name="HomeIntro" Margin="46,0,46,30" VerticalAlignment="Bottom">
                 <Image Source="/Assets/brand/anno-kr.png" Height="52" Stretch="Uniform" HorizontalAlignment="Left"
                        RenderOptions.BitmapScalingMode="HighQuality" />
-                <local:KeepAllText Margin="0,24,0,0" TextElement.FontSize="16" LineHeight="26" TextElement.Foreground="{StaticResource Ink2}" MaxWidth="460"
+                <local:KeepAllText Margin="0,22,0,0" TextElement.FontSize="16" LineHeight="26" TextElement.Foreground="{StaticResource Ink2}" MaxWidth="480"
                                    HorizontalAlignment="Left" Text="아노 1404 · 2070 · 2205를 한국어로. 왼쪽에서 게임을 고르세요." />
-                <local:KeepAllText Margin="0,10,0,0" TextElement.FontSize="13" LineHeight="19" TextElement.Foreground="{StaticResource Dim}" MaxWidth="460"
+                <local:KeepAllText Margin="0,8,0,0" TextElement.FontSize="13" LineHeight="19" TextElement.Foreground="{StaticResource Dim}" MaxWidth="480"
                                    HorizontalAlignment="Left" Text="패처는 내 PC에 있는 게임 파일로 한글판을 만들고, 원본은 따로 보관해 언제든 되돌릴 수 있습니다." />
-                <TextBlock Margin="0,28,0,0" FontSize="12" Foreground="{StaticResource Faint}" Text="Ubisoft와 관련이 없는 비공식 팬 프로젝트입니다." />
+                <!-- patch data check: runs when the patcher starts -->
+                <DockPanel Margin="0,18,0,0">
+                    <Ellipse x:Name="HomeCheckDot" Width="7" Height="7" Fill="#7A9BB5" VerticalAlignment="Top" Margin="1,7,9,0" />
+                    <local:KeepAllText x:Name="HomeCheckText" TextElement.FontSize="13" LineHeight="20" TextElement.Foreground="{StaticResource Ink2}"
+                                       MaxWidth="470" HorizontalAlignment="Left" Text="패치 데이터 확인 중…" />
+                </DockPanel>
+                <TextBlock Margin="0,26,0,0" FontSize="12" Foreground="{StaticResource Faint}" Text="© 2026 ANNO KR 기여자 · 비공식 한글화 프로젝트" />
+                <StackPanel Orientation="Horizontal" Margin="-4,4,0,0">
+                    <Button Content="배포 사이트" Style="{StaticResource FooterLink}" Click="Site_Click" />
+                    <Button Content="번역 오류 제보" Style="{StaticResource FooterLink}" Margin="10,0,0,0" Click="Report_Click" />
+                    <Button x:Name="LicenseLink" Content="오픈소스 라이선스" Style="{StaticResource FooterLink}" Margin="10,0,0,0" Click="License_Click" />
+                    <Button Content="번역 데이터 (CC BY 4.0)" Style="{StaticResource FooterLink}" Margin="10,0,0,0" Click="Db_Click" />
+                </StackPanel>
             </StackPanel>
+
+            <!-- licenses: full texts of what the patcher carries (fonts, MinHook) -->
+            <Rectangle Fill="#D9141414" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=LicensePanel}" />
+            <DockPanel x:Name="LicensePanel" Visibility="Collapsed" Margin="32,56,32,20">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="돌아가기" Click="LicenseBack_Click" />
+                    <TextBlock Text="오픈소스 라이선스" FontFamily="{StaticResource UiFontSemi}" FontSize="18" VerticalAlignment="Center" />
+                </DockPanel>
+                <TextBox x:Name="LicenseText" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                         Background="#CC101010" Foreground="{StaticResource Dim}" BorderThickness="0"
+                         FontFamily="{StaticResource MonoFont}" FontSize="11.5" Padding="12,10">
+                    <TextBox.Resources>
+                        <!-- thin dark scroll bar: thumb only -->
+                        <Style TargetType="ScrollBar">
+                            <Setter Property="Width" Value="10" />
+                            <Setter Property="MinWidth" Value="10" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ScrollBar">
+                                        <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="2,4">
+                                            <Track.Thumb>
+                                                <Thumb>
+                                                    <Thumb.Template>
+                                                        <ControlTemplate TargetType="Thumb">
+                                                            <Border Background="#40FFFFFF" CornerRadius="3" />
+                                                        </ControlTemplate>
+                                                    </Thumb.Template>
+                                                </Thumb>
+                                            </Track.Thumb>
+                                        </Track>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </TextBox.Resources>
+                </TextBox>
+            </DockPanel>
         </Grid>
 
         <!-- drag band: the top of the window darkens into the game's tint so it reads as a handle -->
@@ -168,7 +247,7 @@
                 Click="Close_Click" ToolTip="닫기" AutomationProperties.Name="닫기" WindowChrome.IsHitTestVisibleInChrome="True" />
 
         <!-- footer: no lines; under the timeline it keeps the base colour, then fades a little darker -->
-        <DockPanel Grid.Row="1" Grid.ColumnSpan="2">
+        <DockPanel Grid.Row="1" Grid.ColumnSpan="2" LastChildFill="False">
             <DockPanel.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="788,0" MappingMode="Absolute">
                     <GradientStop Color="#202020" Offset="0" />
@@ -178,10 +257,6 @@
                 </LinearGradientBrush>
             </DockPanel.Background>
             <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="12" Foreground="#6BFFFFFF" VerticalAlignment="Center" Margin="0,0,16,0" />
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="9,0,0,0">
-                <Button Content="배포 사이트" Style="{StaticResource FooterLink}" Click="Site_Click" />
-                <Button Content="번역 오류 제보" Style="{StaticResource FooterLink}" Margin="10,0,0,0" Click="Report_Click" />
-            </StackPanel>
         </DockPanel>
     </Grid>
 </Window>

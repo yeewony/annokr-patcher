@@ -28,6 +28,8 @@
     <Resource Include="Assets\**" />
     <!-- MinHook (inside version.dll) BSD-2 notice travels with the binary. Not part of the payload: install output stays the same. -->
     <Resource Include="$(RepoRoot)\licenses\MinHook-LICENSE.txt" Link="licenses\MinHook-LICENSE.txt" />
+    <!-- shown on the home licence page; the 1404 install also puts it next to the font -->
+    <Resource Include="$(Anno1404Repo)\data\fonts\GowunDodum-OFL.txt" Link="licenses\GowunDodum-OFL.txt" />
   </ItemGroup>
   <ItemGroup>
     <AssemblyMetadata Include="PatcherVersion" Value="$(PatcherVersion)" />

@@ -5,7 +5,10 @@ namespace AnnoKR.Patcher
     {
         public const string Home = "https://annokr.vercel.app";
 
-        /// <summary>Translation error report form for one game.</summary>
-        public static string Report(string gameId) => Home + "/report?game=" + gameId;
+        /// <summary>Public translation data (CC BY 4.0).</summary>
+        public const string Db = "https://github.com/yeewony/annokr-db";
+
+        /// <summary>Translation error report form, for one game when <paramref name="gameId"/> is given (home: no game).</summary>
+        public static string Report(string gameId) => Home + "/report" + (gameId == null ? "" : "?game=" + gameId);
     }
 }

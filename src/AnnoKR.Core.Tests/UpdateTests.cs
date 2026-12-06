@@ -228,5 +228,22 @@ namespace AnnoKR.Core.Tests
             Assert.AreEqual(GameAction.Reinstall, v.Primary);
             StringAssert.Contains(v.HintSub, "새 패처");
         }
+    
+        // ---- home: patch data check ----
+
+        [TestMethod]
+        public void DataCheck_Result_LatestUpdateNeedPatcherOffline()
+        {
+            var modules = new List<Games.IGameModule>(Games.GameCatalog.All(Embedded()));   // 1404 v2 ready
+            var r = DataCheck.Result(modules, false, null);
+            Assert.AreEqual(DataCheckKind.Offline, r.Kind);
+            StringAssert.Contains(r.Text, "1404 v2");
+            Assert.AreEqual(DataCheckKind.Latest, DataCheck.Result(modules, true, null).Kind);   // no release yet
+            Assert.AreEqual(DataCheckKind.Latest, DataCheck.Result(modules, true, DataManifest.Parse(Utf8(ManifestJson(version: 2)))).Kind);
+            r = DataCheck.Result(modules, true, DataManifest.Parse(Utf8(ManifestJson(version: 3))));
+            Assert.AreEqual(DataCheckKind.Update, r.Kind);
+            StringAssert.Contains(r.Text, "1404 v3");
+            Assert.AreEqual(DataCheckKind.NeedPatcher, DataCheck.Result(modules, true, DataManifest.Parse(Utf8(ManifestJson(version: 3, minDll: 9)))).Kind);
+        }
     }
 }

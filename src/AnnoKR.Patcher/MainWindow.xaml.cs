@@ -169,9 +169,11 @@ namespace AnnoKR.Patcher
                 rows.Add(row);
             }
             GameList.ItemsSource = rows;
-            var first = GameCatalog.InitialGame(rows.Select(r => r.Module).ToList(),
-                                                m => rows.First(r => r.Module == m).Chosen != null, select);
+            // start on home; development builds can open a game first (--select)
+            var first = select == null ? null : GameCatalog.InitialGame(rows.Select(r => r.Module).ToList(),
+                                                                         m => rows.First(r => r.Module == m).Chosen != null, select);
             GameList.SelectedItem = rows.FirstOrDefault(r => r.Module == first);
+            if (GameList.SelectedItem == null) ShowHome();
             GameList.MouseMove += GameList_MouseMove;
             Loaded += (o, e) => CheckOnline();
         }
@@ -183,8 +185,24 @@ namespace AnnoKR.Patcher
         async void CheckOnline()
         {
             var src = dataSource;
-            try { manifest = await Task.Run(() => DataManifest.Parse(src.Get(DataManifest.FileName, 1024 * 1024))); }
-            catch (Exception) { return; }
+            SetHomeCheck(DataCheck.CheckingText, DataCheckKind.Checking);
+            bool reached = false;
+            var work = Task.Run(() =>
+            {
+                byte[] bytes;
+                try { bytes = src.Get(DataManifest.FileName, 1024 * 1024); }
+                catch (WebException ex) when ((ex.Response as HttpWebResponse)?.StatusCode == HttpStatusCode.NotFound)
+                { reached = true; return null; }   // no release yet
+                catch (InvalidDataException) { reached = true; return null; }   // release without manifest.json
+                catch (Exception) { return null; }
+                try { var m = DataManifest.Parse(bytes); reached = true; return m; }
+                catch (Exception) { return null; }   // unreadable manifest: as if not reached
+            });
+            await Task.WhenAll(work, Task.Delay(700));   // let "확인 중" be seen
+            manifest = work.Result;
+            var result = DataCheck.Result(rows.Select(r => r.Module).ToList(), reached, manifest);
+            SetHomeCheck(result.Text, result.Kind);
+            if (manifest == null) return;
             if (DataUpdates.PatcherOutdated(manifest, PatcherPayload.PatcherVersion))
             {
                 VersionText.Text += "  ·  새 패처 v" + manifest.Patcher.Version;
@@ -196,6 +214,14 @@ namespace AnnoKR.Patcher
             foreach (var r in rows)
                 if (!(busy && r == Current)) Evaluate(r);
             if (!busy && Current != null && IdlePanel.Visibility == Visibility.Visible) ShowSelected();
+        }
+
+        void SetHomeCheck(string text, DataCheckKind kind)
+        {
+            HomeCheckText.Text = text;
+            HomeCheckDot.Fill = kind == DataCheckKind.Latest ? DotOk
+                              : kind == DataCheckKind.Update || kind == DataCheckKind.NeedPatcher ? DotWarn
+                              : kind == DataCheckKind.Offline ? DotOff : DotPending;
         }
 
         DataOffer OfferFor(GameRow row) =>
@@ -496,6 +522,8 @@ namespace AnnoKR.Patcher
             BrandButton.Background = home ? Hex("#14FFFFFF") : Brushes.Transparent;
             TextElement.SetForeground(BrandSub, home ? Hex("#E6FFFFFF") : Hex("#8CFFFFFF"));
             if (!home) return;
+            HomeIntro.Visibility = Visibility.Visible;
+            LicensePanel.Visibility = Visibility.Collapsed;
             Cursor = null;
             Resources["DragShade"] = DragShade(HexColor("#202020"));
         }
@@ -857,7 +885,52 @@ namespace AnnoKR.Patcher
 
         void Site_Click(object sender, RoutedEventArgs e) => OpenUrl(SiteLinks.Home);
 
-        void Report_Click(object sender, RoutedEventArgs e) => OpenUrl(SiteLinks.Report(Current?.Module.Id ?? "anno1404"));
+        void Db_Click(object sender, RoutedEventArgs e) => OpenUrl(SiteLinks.Db);
+
+        void License_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(LicenseText.Text)) LicenseText.Text = Licenses();
+            HomeIntro.Visibility = Visibility.Collapsed;
+            LicensePanel.Visibility = Visibility.Visible;
+            LicenseText.ScrollToHome();
+        }
+
+        void LicenseBack_Click(object sender, RoutedEventArgs e)
+        {
+            LicensePanel.Visibility = Visibility.Collapsed;
+            HomeIntro.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>Notices and full license texts of what this exe carries (resources /licenses, /Assets/fonts).</summary>
+        static string Licenses()
+        {
+            string Res(string path)
+            {
+                try
+                {
+                    var info = Application.GetResourceStream(new Uri("pack://application:,,,/" + path));
+                    using (var r = new System.IO.StreamReader(info.Stream, System.Text.Encoding.UTF8))
+                        return r.ReadToEnd().Replace("\r\n", "\n").Trim();
+                }
+                catch (Exception) { return "(" + path + "를 읽지 못했습니다)"; }
+            }
+            var rule = new string('─', 60);
+            var parts = new[]
+            {
+                ("IBM Plex Sans KR — 패처 화면 글꼴, Anno 2070·2205 한글 글꼴의 바탕 (SIL Open Font License 1.1)\n"
+                 + "Anno 2070 글꼴 AnnoKR Head·Body·Text는 이 글꼴을 고친 것입니다.", "Assets/fonts/IBMPlexSansKR-OFL.txt"),
+                ("고운돋움 Gowun Dodum — Anno 1404 한글 글꼴 (SIL Open Font License 1.1)", "licenses/GowunDodum-OFL.txt"),
+                ("MinHook — Anno 1404·2070 version.dll 안에 들어 있음 (BSD 2-Clause)", "licenses/MinHook-LICENSE.txt"),
+            };
+            var sb = new System.Text.StringBuilder();
+            sb.Append("번역 데이터는 CC BY 4.0으로 공개합니다: ").Append(SiteLinks.Db).Append("\n");
+            sb.Append("ANNO는 Ubisoft Entertainment의 상표입니다. 게임 로고와 이미지의 권리는 각 권리자에게 있습니다.\n");
+            foreach (var (title, path) in parts)
+                sb.Append("\n").Append(rule).Append("\n").Append(title).Append("\n").Append(rule).Append("\n\n").Append(Res(path)).Append("\n");
+            return sb.ToString();
+        }
+
+        void Report_Click(object sender, RoutedEventArgs e) => OpenUrl(SiteLinks.Report(Current?.Module.Id));
 
 
         void Close_Click(object sender, RoutedEventArgs e)
