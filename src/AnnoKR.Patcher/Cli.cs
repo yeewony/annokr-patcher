@@ -14,14 +14,20 @@ namespace AnnoKR.Patcher
         public string Title = DefaultTitle;
         /// <summary>Game ID the window selects first (screenshots); null = automatic.</summary>
         public string Select;
+        /// <summary>Folder with manifest.json and data zips used instead of the GitHub release (window).</summary>
+        public string DataSource;
+        /// <summary>Folder for downloaded data instead of %LOCALAPPDATA%\AnnoKR\data (window).</summary>
+        public string DataStore;
 
         public bool IsCommandLine => DryRun || Locate || Help;
 
         public const string Usage =
-            "AnnoKR-Patcher [--dry-run [--title <게임 ID>] [--game <게임 폴더>] [--out <출력 폴더>]] [--locate] [--select <게임 ID>] [--help]\n" +
+            "AnnoKR-Patcher [--dry-run [--title <게임 ID>] [--game <게임 폴더>] [--out <출력 폴더>]] [--locate] [--select <게임 ID>] [--data-source <폴더>] [--data-store <폴더>] [--help]\n" +
             "  --dry-run  게임 파일을 바꾸지 않고 패치를 만들어 검증한 뒤 report.txt를 씁니다. --title 기본값은 anno1404입니다.\n" +
             "  --locate   찾은 게임 폴더를 게임 ID, 출처, 폴더 순으로 한 줄씩 씁니다.\n" +
             "  --select   창을 열 때 처음 고를 게임 (anno1404, anno2070, anno2205)\n" +
+            "  --data-source  번역 업데이트를 GitHub 대신 이 폴더(manifest.json과 zip)에서 받습니다.\n" +
+            "  --data-store   받은 번역을 %LOCALAPPDATA%\\AnnoKR\\data 대신 이 폴더에 둡니다.\n" +
             "  종료 코드: 0 성공, 1 원본 아님/게임 못 찾음, 2 기타 오류";
 
         public static CliArgs Parse(string[] args)
@@ -42,6 +48,8 @@ namespace AnnoKR.Patcher
                     case "--select": a.Select = Next("게임 ID가"); break;
                     case "--game": a.Game = Next("폴더가"); break;
                     case "--out": a.Out = Next("폴더가"); break;
+                    case "--data-source": a.DataSource = Next("폴더가"); break;
+                    case "--data-store": a.DataStore = Next("폴더가"); break;
                     case "--help": case "-h": case "/?": a.Help = true; break;
                     default: throw new ArgumentException("알 수 없는 인자: " + args[i]);
                 }

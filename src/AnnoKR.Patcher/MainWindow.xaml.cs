@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
@@ -20,6 +21,7 @@ using AnnoKR.Core;
 using AnnoKR.Core.Games;
 using AnnoKR.Core.Locate;
 using AnnoKR.Core.Ui;
+using AnnoKR.Core.Update;
 
 namespace AnnoKR.Patcher
 {
@@ -117,15 +119,28 @@ namespace AnnoKR.Patcher
 
         GameRow Current => GameList.SelectedItem as GameRow;
 
+        /// <summary>Embedded data, with each game's newest downloaded data in its place (DataUpdates.UseSaved).</summary>
+        PatcherPayload payload;
+        readonly DataStore store;
+        readonly IDataSource dataSource;
+        /// <summary>manifest.json of the latest annokr-db release; null until (and unless) the online check succeeds.</summary>
+        DataManifest manifest;
+
         /// <param name="select">Game ID to select first (development builds, --select); null = automatic.</param>
-        public MainWindow(string select = null)
+        /// <param name="dataSource">Folder with manifest.json and the zips instead of GitHub (development builds); null = GitHub.</param>
+        /// <param name="dataStore">Folder for downloaded data (development builds); null = %LOCALAPPDATA%\AnnoKR\data.</param>
+        public MainWindow(string select = null, string dataSource = null, string dataStore = null)
         {
             InitializeComponent();
             uiFont = (FontFamily)FindResource("UiFont");
             uiFontSemi = (FontFamily)FindResource("UiFontSemi");
             StepList.ItemsSource = steps;
 
-            var payload = PatcherPayload.FromEmbedded();
+            store = new DataStore(dataStore ?? DataStore.DefaultRoot);
+            this.dataSource = dataSource != null ? (IDataSource)new FolderSource(dataSource) : new GitHubReleaseSource();
+            payload = PatcherPayload.FromEmbedded();
+            try { payload = DataUpdates.UseSaved(payload, store); }
+            catch (Exception) { }   // unreadable download folder: the embedded data stays
             VersionText.Text = "패처  v" + PatcherPayload.PatcherVersion;
 
             var modules = GameCatalog.All(payload).ToList();
@@ -158,6 +173,70 @@ namespace AnnoKR.Patcher
                                                 m => rows.First(r => r.Module == m).Chosen != null, select);
             GameList.SelectedItem = rows.FirstOrDefault(r => r.Module == first);
             GameList.MouseMove += GameList_MouseMove;
+            Loaded += (o, e) => CheckOnline();
+        }
+
+        // ---- translation update (AGENTS.md "번역 업데이트 방식") ----
+
+        /// <summary>Reads manifest.json of the latest release in the background. No network, no release, a bad
+        /// manifest: nothing changes on screen.</summary>
+        async void CheckOnline()
+        {
+            var src = dataSource;
+            try { manifest = await Task.Run(() => DataManifest.Parse(src.Get(DataManifest.FileName, 1024 * 1024))); }
+            catch (Exception) { return; }
+            if (DataUpdates.PatcherOutdated(manifest, PatcherPayload.PatcherVersion))
+            {
+                VersionText.Text += "  ·  새 패처 v" + manifest.Patcher.Version;
+                VersionText.Foreground = DotWarn;
+                VersionText.Cursor = Cursors.Hand;
+                VersionText.ToolTip = "배포 사이트에서 새 패처 받기";
+                VersionText.MouseLeftButtonUp += (o, e) => OpenUrl(SiteLinks.Home);
+            }
+            foreach (var r in rows)
+                if (!(busy && r == Current)) Evaluate(r);
+            if (!busy && Current != null && IdlePanel.Visibility == Visibility.Visible) ShowSelected();
+        }
+
+        DataOffer OfferFor(GameRow row) =>
+            manifest == null || !row.Module.Ready ? null : DataUpdates.Offer(manifest, row.Module.Id, row.Module.DataVersion);
+
+        /// <summary>Downloads the offered data, checks size, SHA256 and that it loads, keeps it for later starts and
+        /// uses it from now on. Only data: the game DLL stays the one inside this exe.</summary>
+        async Task DownloadData()
+        {
+            var row = Current;
+            var offer = OfferFor(row);
+            if (offer == null || offer.NeedsNewPatcher) return;
+            var id = row.Module.Id;
+            var src = dataSource;
+            var basePayload = payload;
+            PatcherPayload updated = null;
+            Exception failed = null;
+            operation = "번역 받기";
+            await Run(row, "번역 받는 중…", new[] { "내려받기", "확인", "저장" }, p =>
+            {
+                try
+                {
+                    p.Report("내려받기");
+                    var zip = src.Get(offer.Release.File, DataManifest.MaxZipSize);
+                    p.Report("확인");
+                    var files = DataUpdates.Accept(zip, offer.Release, basePayload, id, out var up);
+                    p.Report("저장");
+                    try { store.Save(id, offer.Version, offer.Release.MinDll, files); }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }   // used for this run only
+                    updated = up;
+                    row.Module = GameCatalog.All(up).First(m => m.Id == id);
+                }
+                catch (Exception ex) { failed = ex; }
+            }, null, GameAction.DownloadData);
+            if (updated != null) payload = updated;
+            if (failed != null && Current == row && !busy)
+            {
+                HintText.Text = "새 번역을 받지 못했습니다. 지금 들어 있는 번역(v" + row.Module.DataVersion + ")으로도 설치할 수 있습니다.";
+                HintSubText.Text = failed is WebException
+                    ? "인터넷 연결을 확인한 뒤 다시 눌러 주세요." : failed.Message;
+            }
         }
 
         // ---- timeline hover ----
@@ -210,7 +289,7 @@ namespace AnnoKR.Patcher
             {
                 var c = row.Chosen;
                 Status st = row.Module.Ready && c != null && c.Unsupported == null ? MakeInstaller(row).Detect() : null;
-                row.View = StatusPresenter.Present(row.Module, c, st);
+                row.View = StatusPresenter.WithOffer(StatusPresenter.Present(row.Module, c, st), OfferFor(row));
                 row.StateLine = row.View.StateText;
                 row.DotBrush = DotBrush(row.View.Dot);
             }
@@ -536,6 +615,9 @@ namespace AnnoKR.Patcher
                     break;
                 case GameAction.OpenSite:
                     OpenUrl(SiteLinks.Home);
+                    break;
+                case GameAction.DownloadData:
+                    await DownloadData();
                     break;
             }
         }

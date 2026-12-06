@@ -2,12 +2,13 @@ using System;
 using System.Linq;
 using AnnoKR.Core.Games;
 using AnnoKR.Core.Locate;
+using AnnoKR.Core.Update;
 
 namespace AnnoKR.Core.Ui
 {
     public enum Dot { Installed, UpdateAvailable, NotInstalled, NoGame, Pending, Problem }
 
-    public enum GameAction { Install, Update, Reinstall, Uninstall, Recover, CleanLeftovers, PickFolder, OpenSite }
+    public enum GameAction { Install, Update, Reinstall, Uninstall, Recover, CleanLeftovers, PickFolder, OpenSite, DownloadData }
 
     /// <summary>What the main screen shows for one game (design 5.5). No UI framework types.</summary>
     public sealed class GameView
@@ -39,6 +40,7 @@ namespace AnnoKR.Core.Ui
                 case GameAction.CleanLeftovers: return "남은 파일 정리";
                 case GameAction.PickFolder: return "폴더 선택";
                 case GameAction.OpenSite: return "진행 상황 보기";
+                case GameAction.DownloadData: return "번역 업데이트";
                 default: throw new ArgumentOutOfRangeException("a");
             }
         }
@@ -76,8 +78,39 @@ namespace AnnoKR.Core.Ui
                     v.Hint = "남은 파일을 정리했습니다.";
                     v.HintSub = null;
                     break;
+                case GameAction.DownloadData:
+                    v.Hint = "새 번역을 받았습니다. " + after.Hint;
+                    break;
             }
             return v;
+        }
+
+        /// <summary>The view with newer translation data offered (from the latest annokr-db release). Only for a found,
+        /// patchable game (not installed, installed, or installed older); other states are returned as they are.</summary>
+        public static GameView WithOffer(GameView v, DataOffer offer)
+        {
+            if (v == null) throw new ArgumentNullException("v");
+            if (offer == null) return v;
+            bool notInstalled = v.Primary == GameAction.Install;
+            bool installed = v.Primary == GameAction.Reinstall || v.Primary == GameAction.Update;
+            if (!notInstalled && !installed) return v;
+            if (v.Dot != Dot.NotInstalled && v.Dot != Dot.Installed && v.Dot != Dot.UpdateAvailable) return v;
+            if (offer.NeedsNewPatcher)
+                return new GameView
+                {
+                    Dot = v.Dot, StateText = v.StateText, Primary = v.Primary, Secondary = v.Secondary, Hint = v.Hint,
+                    HintSub = "새 번역(v" + offer.Version + ")이 나왔지만 이 패처로는 받을 수 없습니다. 사이트에서 새 패처를 받아 주세요.",
+                };
+            return new GameView
+            {
+                Dot = Dot.UpdateAvailable,
+                StateText = v.StateText,
+                Hint = "새 번역(v" + offer.Version + ")이 나왔습니다. [번역 업데이트]를 누르면 받아 옵니다.",
+                HintSub = installed ? "받은 뒤 [업데이트]로 게임에 적용합니다. 원본 백업은 그대로 둡니다."
+                                    : "받은 뒤 [설치]를 누르면 새 번역으로 설치합니다.",
+                Primary = GameAction.DownloadData,
+                Secondary = installed ? GameAction.Uninstall : GameAction.Install,
+            };
         }
 
         /// <param name="gameDir">null when the game was not found.</param>
