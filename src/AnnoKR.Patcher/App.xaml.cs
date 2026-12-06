@@ -20,7 +20,8 @@ namespace AnnoKR.Patcher
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
-            string select = null, dataSource = null, dataStore = null;
+            string select = null, dataSource = null, dataStore = null, game = null;
+            int shot = -1;
 #if DEVBUILD
             // The command line (--dry-run, --locate, --select) exists only in development builds (PatcherVersion 0);
             // release builds open the window.
@@ -43,6 +44,8 @@ namespace AnnoKR.Patcher
             select = args.Select;
             dataSource = args.DataSource;
             dataStore = args.DataStore;
+            game = args.Game;
+            shot = args.Shot;
 #endif
             if (!AcquireSingleInstance())
             {
@@ -55,7 +58,7 @@ namespace AnnoKR.Patcher
                 MessageBox.Show("예상하지 못한 오류가 생겼습니다.\n\n" + ev.Exception, Caption, MessageBoxButton.OK, MessageBoxImage.Error);
                 ev.Handled = true;
             };
-            try { new MainWindow(select, dataSource, dataStore).Show(); }
+            try { new MainWindow(select, dataSource, dataStore, game, shot).Show(); }
             catch (Exception ex)
             {
                 MessageBox.Show("패처를 시작하지 못했습니다.\n\n" + ex, Caption, MessageBoxButton.OK, MessageBoxImage.Error);

@@ -128,8 +128,12 @@ namespace AnnoKR.Patcher
 
         /// <param name="select">Game ID to select first (development builds, --select); null = automatic.</param>
         /// <param name="dataSource">Folder with manifest.json and the zips instead of GitHub (development builds); null = GitHub.</param>
+        /// <param name="game">Folder used for the <paramref name="select"/> game instead of the found ones (development builds, --game).</param>
+        /// <param name="shot">Screenshots (development builds, --shot): this version in the footer, no development menu; -1 = off.</param>
         /// <param name="dataStore">Folder for downloaded data (development builds); null = %LOCALAPPDATA%\AnnoKR\data.</param>
-        public MainWindow(string select = null, string dataSource = null, string dataStore = null)
+        readonly bool shot;
+
+        public MainWindow(string select = null, string dataSource = null, string dataStore = null, string game = null, int shot = -1)
         {
             InitializeComponent();
             uiFont = (FontFamily)FindResource("UiFont");
@@ -141,7 +145,8 @@ namespace AnnoKR.Patcher
             payload = PatcherPayload.FromEmbedded();
             try { payload = DataUpdates.UseSaved(payload, store); }
             catch (Exception) { }   // unreadable download folder: the embedded data stays
-            VersionText.Text = "패처  v" + PatcherPayload.PatcherVersion;
+            VersionText.Text = "패처  v" + (shot >= 0 ? shot : PatcherPayload.PatcherVersion);
+            this.shot = shot >= 0;
 
             var modules = GameCatalog.All(payload).ToList();
             double rowH = (BodyHeight - BrandHeight) / Math.Max(1, modules.Count);
@@ -164,6 +169,8 @@ namespace AnnoKR.Patcher
                 row.GlowColor = HexColor(p[0]);
                 try { row.Candidates = GameLocator.Find(m, env).ToList(); }
                 catch (Exception) { }   // not found = the "pick a folder" screen
+                if (game != null && m.Id == select)   // not remembered: only this window uses it
+                    row.Candidates = new List<Candidate> { new Candidate { Dir = Path.GetFullPath(game), Source = GameLocator.SourcePicked } };
                 row.Chosen = row.Candidates.FirstOrDefault();
                 Evaluate(row);
                 rows.Add(row);
@@ -578,7 +585,7 @@ namespace AnnoKR.Patcher
             HintSubText.Text = v.HintSub;
             ShowStores(row);
 #if DEVBUILD
-            MoreButton.Visibility = row.Module.Ready && row.Chosen != null && row.Chosen.Unsupported == null ? Visibility.Visible : Visibility.Collapsed;
+            MoreButton.Visibility = !shot && row.Module.Ready && row.Chosen != null && row.Chosen.Unsupported == null ? Visibility.Visible : Visibility.Collapsed;
 #endif
             ShowPanel(IdlePanel);
         }
